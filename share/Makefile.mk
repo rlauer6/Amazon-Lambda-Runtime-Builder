@@ -203,8 +203,29 @@ $(CACHE_DIR)/lambda-role: $(CACHE_DIR)/policy-document | $(CACHE_DIR)
 POLICIES_FILE        ?= policies
 CUSTOM_POLICIES_FILE ?= custom-policies.json
 
-ATTACH_POLICIES_CMD = alr-helper attach-policy $(ROLE_NAME) $(POLICIES_FILE)
-POLICIES_PREREQ     = $(POLICIES_FILE)
+# The VPC is optional; both ID lists are required if configured.
+ifneq ($(filter-out undefined,$(origin VPC_SUBNET_IDS) $(origin VPC_SECURITY_GROUP_IDS)),)
+ifeq ($(strip $(VPC_SUBNET_IDS)),)
+  $(error VPC_SUBNET_IDS must contain at least one subnet ID)
+endif
+ifeq ($(strip $(VPC_SECURITY_GROUP_IDS)),)
+  $(error VPC_SECURITY_GROUP_IDS must contain at least one security group ID)
+endif
+VPC_ARGS = 'vpc-config:subnet-ids:@$(VPC_SUBNET_IDS)' 'vpc-config:security-group-ids:@$(VPC_SECURITY_GROUP_IDS)'
+VPC_POLICY = arn:aws:iam::aws:policy/service-role/AWSLambdaVPCAccessExecutionRole
+VPC_WAIT ?= 300
+VPC_WAIT_ARG = --wait $(VPC_WAIT)
+VPC_POLICY_PREREQ = $(LAMBDA_ENV)
+
+# Do not wire a new event source to a function before its VPC is ready.
+$(CACHE_DIR)/lambda-sqs-trigger \
+$(CACHE_DIR)/lambda-sns-trigger \
+$(CACHE_DIR)/lambda-eventbridge-trigger \
+$(CACHE_DIR)/alb-target-group-registration: $(CACHE_DIR)/lambda-configuration
+endif
+
+ATTACH_POLICIES_CMD = alr-helper attach-policy $(ROLE_NAME) $(POLICIES_FILE) $(VPC_POLICY)
+POLICIES_PREREQ     = $(POLICIES_FILE) $(VPC_POLICY_PREREQ)
 
 $(CACHE_DIR)/lambda-managed-policies: $(CACHE_DIR)/lambda-role $(POLICIES_PREREQ) | $(CACHE_DIR)
 	$(NO_ECHO)alr-helper report-step $@ start; \
@@ -274,9 +295,9 @@ $(CACHE_DIR)/lambda-function: \
 	URI="$$(cat $(CACHE_DIR)/ecr-repo)"; \
 	function="$$(alr-helper --report-step $@ get-function $(FUNCTION_NAME) 2>/dev/null)"; \
 	if echo "$$function" | grep -q '"FunctionName"'; then \
-	  response="$$(alr-helper --report-step $@ update-function $(FUNCTION_NAME) $$URI $$DIGEST)"; \
+	  response="$$(alr-helper --report-step $@ update-function $(FUNCTION_NAME) $$URI $$DIGEST $(VPC_WAIT_ARG))"; \
 	elif [[ -z "$$function" ]]; then \
-	  response="$$(alr-helper --report-step $@ create-function $(FUNCTION_NAME) $(ROLE_NAME) $$URI)"; \
+	  response="$$(alr-helper --report-step $@ create-function $(FUNCTION_NAME) $(ROLE_NAME) $$URI $(VPC_ARGS) $(VPC_WAIT_ARG))"; \
 	else \
 	  echo "ERROR: get-function failed: $$function" >&2; exit 1; \
 	fi; \
@@ -289,10 +310,11 @@ $(CACHE_DIR)/lambda-configuration: $(CACHE_DIR)/lambda-function $(CACHE_DIR)/log
 	$(NO_ECHO)alr-helper report-step $@ start; \
 	chmod -f 644 $@ 2>/dev/null || true; \
 	alr-helper --report-step $@ update-function-configuration $(FUNCTION_NAME) \
-	  memory-size:$(MEMORY) timeout:$(TIMEOUT) > $@ && chmod 444 $@; \
+	  memory-size:$(MEMORY) timeout:$(TIMEOUT) $(VPC_ARGS) $(VPC_WAIT_ARG) > $@ \
+	  && chmod 444 $@ || { rm -f $@; exit 1; }; \
 	alr-helper report-step $@ done ok
 
-lambda-configuration: $(CACHE_DIR)/lambda-configuration ## update function memory/timeout from $(LAMBDA_ENV)
+lambda-configuration: $(CACHE_DIR)/lambda-configuration ## update function configuration from $(LAMBDA_ENV)
 
 .PHONY: update-lambda-configuration
 update-lambda-configuration: ## force update of Lambda function configuration from $(LAMBDA_ENV)

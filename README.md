@@ -14,6 +14,7 @@
 * [OPTIONS](#options)
 * [CONFIGURATION](#configuration)
   * [Trigger types](#trigger-types)
+  * [VPC configuration](#vpc-configuration)
   * [lambda.yml structure](#lambdayml-structure)
   * [config.mk](#configmk)
   * [lambda-mapping.yml](#lambda-mappingyml)
@@ -278,7 +279,7 @@ default that applies in their place.
 
 Fields are scoped to the active `trigger.type` via `lambda-mapping.yml`'s
 `applies_to`, so only the values relevant to your trigger are reported.
-Exits non-zero if any required values are missing.
+Exits non-zero if required values are missing or VPC configuration is invalid.
 
 ## generate-yaml
 
@@ -375,6 +376,48 @@ rule is created on first deploy and modified in place when `path` or
 A Function URL with streaming responses is also available for any function
 (see `lambda-function-url` and `test-streaming` in ["MAKEFILE TARGETS"](#makefile-targets));
 it is independent of `TRIGGER_TYPE`.
+
+## VPC configuration
+
+Any trigger type may attach its Lambda to an existing VPC:
+
+    lambda:
+      vpc:
+        subnet_ids:
+          - subnet-0123456789abcdef0
+          - subnet-1234567890abcdef0
+        security_group_ids:
+          - sg-0123456789abcdef0
+
+Both lists must be non-empty (at most 16 subnets and 5 security groups).
+The IDs must refer to resources in the same VPC and region. The builder
+validates list structure and ID syntax, not the network topology.
+
+`lambda.env` represents the lists as comma-separated values in
+`VPC_SUBNET_IDS` and `VPC_SECURITY_GROUP_IDS`. `generate-yaml` restores
+them as YAML lists. No VPC settings are emitted if omitted.
+
+The deployment pipeline attaches `AWSLambdaVPCAccessExecutionRole` to
+the execution role before creating or updating the VPC configuration.
+The project's `policies` file is not modified. The additional policy
+is retained on subsequent builds; the builder does not detach managed
+policies automatically. The deploying principal must also be permitted
+to describe the referenced EC2 network resources.
+
+For an existing function, edit the YAML and run `alr-builder build-lambda`
+or regenerate `lambda.env` with `alr-builder check-env-file` and run
+`make update-lambda-configuration`. VPC changes can take several minutes;
+the VPC pipeline waits up to 300 seconds by default (`VPC_WAIT` overrides
+this in make). Omitting the VPC block does not detach an existing function.
+To detach explicitly, remove the VPC settings from the YAML, regenerate
+`lambda.env`, and use `alr-helper update-function-configuration`
+with a JSON file containing `VpcConfig` with empty `SubnetIds` and
+`SecurityGroupIds` arrays, then refresh the deployment configuration.
+
+The selected subnets and security groups must allow access to the
+application's private resources. External service access requires
+appropriate routing or VPC endpoints. This builder does not create or
+modify VPCs, subnets, security groups or routes.
 
 ## lambda.yml structure
 

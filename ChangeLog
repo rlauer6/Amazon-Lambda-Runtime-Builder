@@ -1,3 +1,62 @@
+Sun Dec 20 14:47:09 2026  Rob Lauer  <rclauer@gmail.com>
+
+	[1.7.0-2]:
+	* VERSION: bump to 1.7.0
+	* README.md: generated
+	* GETTING-STARTED.md: document VPC configuration
+	* deps.mk: generated
+	* lib/Amazon/Lambda/Runtime/Builder.pm.in
+	- pod updates
+	(init): propagate configuration errors
+	(_get_common_deployment): include VPC configuration
+	(_render_deployment): display VPC details
+	(_run_pipeline): validate VPC settings before build
+	* lib/Amazon/Lambda/Runtime/Builder/Helper.pm.in: pod updates
+	* lib/Amazon/Lambda/Runtime/Builder/Role/Config.pm.in
+	(_vpc_from_yaml): new
+	(_vpc_from_env): new
+	(_generate_lambda_env)
+	- validate VPC configuration
+	- serialize lists as comma-separated values
+	- regenerate when VPC settings change
+	- propagate configuration and write errors
+	(cmd_generate_yaml)
+	- validate VPC settings and restore YAML lists
+	(cmd_check): validate VPC settings
+	* lib/Amazon/Lambda/Runtime/Builder/Role/IAM.pm.in
+	(cmd_iam_attach_role_policy)
+	- support additional policy ARNs
+	- skip duplicate policies
+	* lib/Amazon/Lambda/Runtime/Builder/Role/Lambda.pm.in
+	(_validate_vpc_params): new
+	(_wait_function_active)
+	- detect failed function states and updates
+	- cancel alarm on failure
+	(cmd_lambda_create_function)
+	- support optional VPC configuration
+	- propagate activation failure
+	(cmd_lambda_update_function_code)
+	- propagate wait failures
+	(cmd_lambda_update_function_configuration)
+	- validate VPC parameters
+	- propagate update failures
+	- retrieve completed configuration
+	* lib/Amazon/Lambda/Runtime/Builder/VPC.pm.in: new
+	* share/Makefile.mk
+	- validate presence of subnet and security group IDs
+	- attach VPC execution policy when configured
+	- wait for VPC configuration before connecting triggers
+	(lambda-function): pass VPC parameters and wait timeout
+	(lambda-configuration)
+	- support VPC updates
+	- remove failed sentinel
+	* share/help.mk: document VPC variables
+	* share/lambda-mapping.yml
+	- mapping version 1.7
+	- add VPC subnet and security group lists
+	* t/vpc.t: new
+	* t/vpc-deployment.t: new
+
 Sun Dec 20 14:15:07 2026  Rob Lauer  <rclauer@gmail.com>
 
 	[1.7.0-1]:

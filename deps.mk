@@ -18,3 +18,11 @@
     ./lib/Amazon/Lambda/Runtime/Builder/Role/SQS.pm \
     ./lib/Amazon/Lambda/Runtime/Builder/Role/STS.pm
 
+# ./lib/Amazon/Lambda/Runtime/Builder/Role/Config.pm.in
+./lib/Amazon/Lambda/Runtime/Builder/Role/Config.pm: \
+    ./lib/Amazon/Lambda/Runtime/Builder/VPC.pm
+
+# ./lib/Amazon/Lambda/Runtime/Builder/Role/Lambda.pm.in
+./lib/Amazon/Lambda/Runtime/Builder/Role/Lambda.pm: \
+    ./lib/Amazon/Lambda/Runtime/Builder/VPC.pm
+

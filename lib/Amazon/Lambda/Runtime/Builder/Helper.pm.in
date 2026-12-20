@@ -863,9 +863,10 @@ path (regex) condition and/or forward target without recreating the rule.
 
 [write] Attach the managed policies named by a C<profiles.yml> profile.
 
-=item B<attach-policy> I<role-name> I<policy-file>
+=item B<attach-policy> I<role-name> I<policy-file> [I<policy-arn> ...]
 
-[write] Attach the managed-policy ARNs listed in a file to a role.
+[write] Attach managed-policy ARNs listed in a file and optional
+additional ARNs to a role.
 
 =item B<create-assume-policy> I<service>
 
@@ -915,9 +916,17 @@ C<role-name:my-role policy-document:file://custom-policies.json>.
 
 [write] Create an event-source mapping (e.g. an SQS queue driving the function).
 
-=item B<create-function> I<function-name> I<role-name> I<image-uri>
+=item B<create-function> I<function-name> I<role-name> I<image-uri> [I<vpc-config parameters>]
 
 [write] Create a Lambda function from a container image.
+
+Optional VPC settings use the nested parameter syntax:
+
+  vpc-config:subnet-ids:@subnet-12345678
+  vpc-config:security-group-ids:@sg-12345678
+
+Both lists are required. Use C<--wait> to allow sufficient time for
+network interface creation.
 
 =item B<create-function-url-config> I<function-name> [I<invoke-mode>]
 

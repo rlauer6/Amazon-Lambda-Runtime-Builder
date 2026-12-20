@@ -1,4 +1,4 @@
-version: 1.6
+version: 1.7
 
 # trigger.type values this version of lambda-mapping.yml understands.
 # generate-yaml/init() validate lambda.yaml's trigger.type against this
@@ -46,6 +46,14 @@ mapping:
   - yaml: lambda.memory
     env: MEMORY
     default: 128
+
+  - yaml: lambda.vpc.subnet_ids
+    env: VPC_SUBNET_IDS
+    list: true
+
+  - yaml: lambda.vpc.security_group_ids
+    env: VPC_SECURITY_GROUP_IDS
+    list: true
 
   - yaml: lambda.concurrency
     env: CONCURRENCY

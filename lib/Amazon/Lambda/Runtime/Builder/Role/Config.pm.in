@@ -3,10 +3,12 @@ package Amazon::Lambda::Runtime::Builder::Role::Config;
 use strict;
 use warnings;
 
+use Amazon::Lambda::Runtime::Builder::VPC qw(vpc_configuration);
 use CLI::Simple::Constants qw(:booleans);
 use Data::Dumper;
 use English qw(-no_match_vars);
 use List::Util qw(pairs);
+use Scalar::Util qw(reftype);
 
 use Role::Tiny;
 
@@ -152,6 +154,35 @@ sub _lambda_env_needs_regen {
 }
 
 ########################################################################
+sub _vpc_from_yaml {
+########################################################################
+  my ($config) = @_;
+
+  my $lambda = _yaml_get( $config, 'lambda' );
+
+  return
+    if !ref $lambda || reftype($lambda) ne 'HASH' || !exists $lambda->{vpc};
+
+  my $vpc = $lambda->{vpc};
+
+  die "ERROR: lambda.vpc must contain subnet_ids and security_group_ids\n"
+    if !ref $vpc || reftype($vpc) ne 'HASH' || !exists $vpc->{subnet_ids} || !exists $vpc->{security_group_ids};
+
+  return vpc_configuration( $vpc->{subnet_ids}, $vpc->{security_group_ids} ) // die "ERROR: lambda.vpc requires both lists\n";
+}
+
+########################################################################
+sub _vpc_from_env {
+########################################################################
+  my ( $self, $provided ) = @_;
+
+  my $subnets = exists $provided->{VPC_SUBNET_IDS}         ? [ split /,/xsm, $provided->{VPC_SUBNET_IDS},         -1 ] : undef;
+  my $groups  = exists $provided->{VPC_SECURITY_GROUP_IDS} ? [ split /,/xsm, $provided->{VPC_SECURITY_GROUP_IDS}, -1 ] : undef;
+
+  return vpc_configuration( $subnets, $groups );
+}
+
+########################################################################
 sub _generate_lambda_env {
 ########################################################################
   my ($self) = @_;
@@ -166,16 +197,29 @@ sub _generate_lambda_env {
   my $mapping_version = $self->_load_mapping->{version};
 
   return
-    if !$self->_lambda_env_needs_regen($mapping_version);
+    if !-e $yaml_file;
 
   my $yaml = eval { YAML::Tiny->read($yaml_file); };
 
-  if ( !$yaml ) {
-    $self->get_logger->warn("could not parse $yaml_file: $EVAL_ERROR");
-    return;
-  }
+  die "ERROR: could not parse $yaml_file: $EVAL_ERROR\n"
+    if !$yaml;
 
   my $config = $yaml->[0];
+
+  my $vpc = _vpc_from_yaml($config);
+
+  # Compare the VPC settings as well as the timestamps so a change made
+  # in the same second as the last regeneration cannot be missed.
+  if ( !$self->_lambda_env_needs_regen($mapping_version) ) {
+    my %provided = $self->_read_lambda_env;
+    my $subnets  = $vpc ? join( q{,}, @{ $vpc->{SubnetIds} } )        : q{};
+    my $groups   = $vpc ? join( q{,}, @{ $vpc->{SecurityGroupIds} } ) : q{};
+
+    return
+         if ( $provided{VPC_SUBNET_IDS} // q{} ) eq $subnets
+      && ( $provided{VPC_SECURITY_GROUP_IDS} // q{} ) eq $groups
+      && ( $vpc || ( !exists $provided{VPC_SUBNET_IDS} && !exists $provided{VPC_SECURITY_GROUP_IDS} ) );
+  }
 
   # Re-load the mapping with @FIELD@ tokens interpolated from values the
   # user supplied in lambda.yml (e.g. FUNCTION_NAME <- lambda.name), so
@@ -207,8 +251,7 @@ sub _generate_lambda_env {
     # derived from FUNCTION_NAME rather than relying on Makefile fallbacks.
     if ( !defined $value ) {
       if ( $entry->{required} ) {
-        $self->get_logger->warn("$path is required in $yaml_file (maps to $var) - not regenerating $env_file");
-        return;
+        die "ERROR: $path is required in $yaml_file (maps to $var)\n";
       }
 
       next
@@ -218,6 +261,10 @@ sub _generate_lambda_env {
     }
 
     next if $entry->{omit_if_false} && !$value;
+
+    if ( $entry->{list} ) {
+      $value = join q{,}, @{$value};
+    }
 
     my ($section) = split /[.]/xsm, $path;
 
@@ -236,16 +283,13 @@ sub _generate_lambda_env {
 END_HEADER
 
   open my $fh, '>', $env_file
-    or do {
-    $self->get_logger->warn("could not open $env_file for writing: $OS_ERROR");
-    return;
-    };
+    or die "ERROR: could not open $env_file for writing: $OS_ERROR\n";
 
   print {$fh} $header;
   print {$fh} "\n";
   print {$fh} join( "\n", @lines ), "\n";
 
-  close $fh;
+  close $fh or die "ERROR: could not write $env_file: $OS_ERROR\n";
 
   $self->get_logger->info("regenerated $env_file from $yaml_file");
 
@@ -387,6 +431,8 @@ sub cmd_generate_yaml {
 
   my %provided = $self->_read_lambda_env;
 
+  $self->_vpc_from_env( \%provided );
+
   my $result = $self->_walk_mapping( \%provided );
 
   if ( @{ $result->{missing} } ) {
@@ -398,6 +444,10 @@ sub cmd_generate_yaml {
 
   foreach my $pair ( @{ $result->{customized} } ) {
     my ( $entry, $value ) = @{$pair};
+    if ( $entry->{list} ) {
+      $value = [ split /,/xsm, $value, -1 ];
+    }
+
     _yaml_set( $config, $entry->{yaml}, $value );
   }
 
@@ -441,6 +491,8 @@ sub cmd_check {
   my ($self) = @_;
 
   my %provided = $self->_read_lambda_env;
+
+  $self->_vpc_from_env( \%provided );
 
   my $result = $self->_walk_mapping( \%provided );
 

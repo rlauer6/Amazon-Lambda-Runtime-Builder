@@ -884,6 +884,26 @@ events. Teardown removes the notification and the invoke permission
 and deletes the function, role, and repository — but leaves the bucket
 and its contents.
 
+**Private networking (all trigger types).** To reach private resources,
+configure existing network resources under `lambda.vpc`:
+
+```yaml
+lambda:
+  vpc:
+    subnet_ids:
+      - subnet-0123456789abcdef0
+    security_group_ids:
+      - sg-0123456789abcdef0
+```
+
+The pipeline attaches the VPC execution policy before deploying the
+function. Both lists are required; they map to comma-separated
+`VPC_SUBNET_IDS` and `VPC_SECURITY_GROUP_IDS` in `lambda.env`.
+The builder does not create network resources or change their rules.
+The VPC must provide any routes or endpoints required by your handler.
+When updating an existing deployment, omitting the block leaves its
+network attachment unchanged.
+
 **`sqs` — the application worker.** Use this trigger when another
 application sends messages directly to a queue.
 
@@ -1821,6 +1841,8 @@ every type.
 | `lambda.timeout` | `TIMEOUT` | `30` | | all |
 | `lambda.memory` | `MEMORY` | `128` | | all |
 | `lambda.concurrency` | `CONCURRENCY` | `1` | | all † |
+| `lambda.vpc.subnet_ids` | `VPC_SUBNET_IDS` | — | with VPC | all |
+| `lambda.vpc.security_group_ids` | `VPC_SECURITY_GROUP_IDS` | — | with VPC | all |
 | `role.name` | `ROLE_NAME` | `$(FUNCTION_NAME)-role` ‡ | | all |
 | `role.profile` | `ROLE_PROFILE` | — | | all |
 | `trigger.type` | `TRIGGER_TYPE` | — | ✔ | all |

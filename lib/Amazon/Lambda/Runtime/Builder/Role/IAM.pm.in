@@ -361,7 +361,7 @@ sub cmd_iam_attach_role_policy {
 ########################################################################
   my ($self) = @_;
 
-  my ( $role_name, $policy_file ) = $self->get_args;
+  my ( $role_name, $policy_file, @additional_policies ) = $self->get_args;
 
   die "ERROR: no such file: $policy_file\n"
     if !-e $policy_file;
@@ -370,8 +370,15 @@ sub cmd_iam_attach_role_policy {
 
   my $policies = slurp($policy_file);
 
+  my @policies = grep { /\S/xsm && !/^\s*[#]/xsm } split /\n/xsm, $policies;
+  push @policies, @additional_policies;
+
+  my %seen;
+
   eval {
-    foreach my $policy ( grep { /\S/xsm && !/^\s*[#]/xsm } split /\n/xsm, $policies ) {
+    foreach my $policy (@policies) {
+      next if $seen{$policy}++;
+
       $iam->AttachRolePolicy(
         { RoleName  => $role_name,
           PolicyArn => $policy

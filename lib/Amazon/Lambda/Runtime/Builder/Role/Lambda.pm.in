@@ -3,6 +3,7 @@ package Amazon::Lambda::Runtime::Builder::Role::Lambda;
 use strict;
 use warnings;
 
+use Amazon::Lambda::Runtime::Builder::VPC qw(vpc_configuration);
 use CLI::Simple::Constants qw(:booleans);
 use CLI::Simple::Utils qw(choose slurp_json slurp);
 use Data::Dumper;
@@ -70,7 +71,8 @@ sub cmd_lambda_update_function_code {
   my $rsp;
 
   eval {
-    $self->_wait_function_active( $function_name, $lambda );
+    die "ERROR: function is not ready\n"
+      if $self->_wait_function_active( $function_name, $lambda, $TRUE ) != $SUCCESS;
 
     $rsp = $lambda->UpdateFunctionCode(
       { FunctionName => $function_name,
@@ -78,7 +80,8 @@ sub cmd_lambda_update_function_code {
       }
     );
 
-    $self->_wait_function_active( $function_name, $lambda );
+    die "ERROR: function code update did not complete\n"
+      if $self->_wait_function_active( $function_name, $lambda ) != $SUCCESS;
   };
 
   return $self->_handle_response($rsp);
@@ -97,7 +100,7 @@ sub cmd_lambda_wait_function_active {
 ########################################################################
 sub _wait_function_active {
 ########################################################################
-  my ( $self, $function_name, $lambda ) = @_;
+  my ( $self, $function_name, $lambda, $allow_failed_update ) = @_;
 
   $lambda //= $self->_lambda;
 
@@ -111,15 +114,25 @@ sub _wait_function_active {
     while ( $TRUE && $self->get_wait ) {
       my $rsp = $lambda->GetFunction( { FunctionName => $function_name } );
 
-      last if $rsp->{Configuration}{State} eq 'Active' && $rsp->{Configuration}{LastUpdateStatus} ne 'InProgress';
+      my $config = $rsp->{Configuration};
+      my $state  = $config->{State}            // q{};
+      my $status = $config->{LastUpdateStatus} // q{};
+
+      die "Lambda function failed: " . ( $config->{StateReason} // $state ) . "\n"
+        if $state eq 'Failed';
+
+      die "Lambda configuration update failed: " . ( $config->{LastUpdateStatusReason} // $status ) . "\n"
+        if $status eq 'Failed' && !$allow_failed_update;
+
+      last if $state eq 'Active' && $status ne 'InProgress';
       sleep 1;
     }
-
-    alarm 0;
   };
 
+  alarm 0;
+
   if ($EVAL_ERROR) {
-    print {*STDERR} "timed out waiting for function to be come activated\n";
+    print {*STDERR} "ERROR: waiting for function $function_name: $EVAL_ERROR";
     return $FAILURE;
   }
 
@@ -184,6 +197,22 @@ sub _add_environment {
 }
 
 ########################################################################
+sub _validate_vpc_params {
+########################################################################
+  my ( $configuration, @params ) = @_;
+
+  return
+    if !@params || $params[0] =~ /\Afile:\/\//xsm || !exists $configuration->{VpcConfig};
+
+  my $vpc = $configuration->{VpcConfig};
+
+  die "ERROR: VpcConfig requires subnet and security group lists\n"
+    if ref $vpc ne 'HASH' || !defined vpc_configuration( $vpc->{SubnetIds}, $vpc->{SecurityGroupIds} );
+
+  return;
+}
+
+########################################################################
 sub cmd_lambda_update_function_configuration {
 ########################################################################
   my ($self) = @_;
@@ -197,19 +226,24 @@ sub cmd_lambda_update_function_configuration {
 
   my $configuration = $self->_parse_params(@params);
 
+  _validate_vpc_params( $configuration, @params );
   $self->_add_environment($configuration);
 
   my $rsp;
 
   eval {
     if ( $self->get_wait ) {
-      $self->_wait_function_active( $function_name, $lambda );
+      die "ERROR: function is not ready\n"
+        if $self->_wait_function_active( $function_name, $lambda, $TRUE ) != $SUCCESS;
     }
 
     $rsp = $lambda->UpdateFunctionConfiguration( { FunctionName => $function_name, %{$configuration}, } );
 
     if ( $self->get_wait ) {
-      $self->_wait_function_active( $function_name, $lambda );
+      die "ERROR: function configuration update did not complete\n"
+        if $self->_wait_function_active( $function_name, $lambda ) != $SUCCESS;
+
+      $rsp = $lambda->GetFunctionConfiguration( { FunctionName => $function_name } );
     }
   };
 
@@ -241,7 +275,17 @@ sub cmd_lambda_create_function {
 ########################################################################
   my ($self) = @_;
 
-  my ( $function_name, $role_name, $image ) = $self->get_args;
+  my ( $function_name, $role_name, $image, @params ) = $self->get_args;
+
+  die "ERROR: use vpc-config parameters for create-function\n"
+    if @params && $params[0] =~ /\Afile:\/\//xsm;
+
+  my $options = $self->_parse_params(@params);
+
+  _validate_vpc_params( $options, @params );
+
+  die "ERROR: only VpcConfig is supported as an optional create-function parameter\n"
+    if grep { $_ ne 'VpcConfig' } keys %{$options};
 
   my $role = $self->_iam_get_role($role_name);
 
@@ -259,6 +303,7 @@ sub cmd_lambda_create_function {
     Code         => { ImageUri => "$image:latest" },
     Role         => $role_arn,
     PackageType  => 'Image',
+    %{$options},
   };
 
   $self->_add_environment($configuration);
@@ -283,8 +328,9 @@ sub cmd_lambda_create_function {
     sleep 2;
   }
 
-  if ( $self->get_wait ) {
-    $self->_wait_function_active( $function_name, $lambda );
+  if ( $rsp && $self->get_wait ) {
+    die "ERROR: function creation did not complete\n"
+      if $self->_wait_function_active( $function_name, $lambda ) != $SUCCESS;
   }
 
   return $self->_handle_response($rsp);

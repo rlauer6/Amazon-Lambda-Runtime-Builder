@@ -1,0 +1,66 @@
+package Amazon::Lambda::Runtime::Builder::VPC;
+
+use strict;
+use warnings;
+
+use Carp qw(croak);
+use Exporter qw(import);
+use Scalar::Util qw(reftype);
+
+our @EXPORT_OK = qw(vpc_configuration);
+our $VERSION   = '@PACKAGE_VERSION@';
+
+########################################################################
+sub vpc_configuration {
+########################################################################
+  my ( $subnets, $groups ) = @_;
+
+  return
+    if !defined $subnets && !defined $groups;
+
+  my $config = {
+    SubnetIds        => _validate_ids( $subnets, 'subnet_ids',         'subnet', 16 ),
+    SecurityGroupIds => _validate_ids( $groups,  'security_group_ids', 'sg',     5 ),
+  };
+
+  return $config;
+}
+
+########################################################################
+sub _validate_ids {
+########################################################################
+  my ( $ids, $name, $prefix, $max ) = @_;
+
+  croak "ERROR: lambda.vpc.$name requires a non-empty list"
+    if !ref $ids || reftype($ids) ne 'ARRAY' || !@{$ids};
+
+  croak "ERROR: lambda.vpc.$name supports at most $max IDs"
+    if @{$ids} > $max;
+
+  my %seen;
+  foreach my $id ( @{$ids} ) {
+    croak "ERROR: invalid ID in lambda.vpc.$name"
+      if !defined $id || ref $id || $id !~ /\A\Q$prefix\E-(?:[a-f0-9]{8}|[a-f0-9]{17})\z/xsm;
+
+    croak "ERROR: duplicate ID in lambda.vpc.$name"
+      if $seen{$id}++;
+  }
+
+  return [ @{$ids} ];
+}
+
+1;
+
+__END__
+
+=head1 NAME
+
+Amazon::Lambda::Runtime::Builder::VPC - validates Lambda VPC settings
+
+=head1 DESCRIPTION
+
+C<vpc_configuration> accepts subnet and security group array references
+and returns an AWS VpcConfig hash reference. Both lists are required
+when either is supplied. With neither supplied, returns undef.
+
+=cut

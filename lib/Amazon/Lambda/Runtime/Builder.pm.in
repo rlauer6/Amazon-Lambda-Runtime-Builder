@@ -69,11 +69,7 @@ sub init {
 
   $self->set_config_file($config);
 
-  eval { $self->_generate_lambda_env };
-
-  if ($EVAL_ERROR) {
-    $self->get_logger->warn("lambda.env generation skipped: $EVAL_ERROR");
-  }
+  $self->_generate_lambda_env;
 
   if ( $self->get_color ) {
     eval { require Term::ANSIColor; };
@@ -237,6 +233,16 @@ sub _get_common_deployment {
 
   my $log = $log_group->{logGroups}->[0];
 
+  my $vpc = $configuration->{VpcConfig} // {};
+  my %network;
+  if ( $vpc->{VpcId} ) {
+    $network{vpc} = {
+      id                 => $vpc->{VpcId},
+      subnet_ids         => $vpc->{SubnetIds},
+      security_group_ids => $vpc->{SecurityGroupIds},
+    };
+  }
+
   return {
     application => {
       region  => $ENV{REGION},
@@ -262,6 +268,7 @@ sub _get_common_deployment {
         memory_mb   => $configuration->{MemorySize},
         timeout     => $configuration->{Timeout},
         concurrency => $concurrency ? $concurrency->{ReservedConcurrentExecutions} : undef,
+        %network,
       },
 
       logs => {
@@ -448,6 +455,13 @@ sub _render_deployment {
   if ( $lambda->{configuration}->{concurrency} ) {
     printf "  Concurrency:  %d\n", $lambda->{configuration}->{concurrency};
   }
+  if ( my $vpc = $lambda->{configuration}->{vpc} ) {
+    printf "\nVPC\n";
+    printf "  VPC:          %s\n",    $vpc->{id};
+    printf "  Subnets:      %s\n",    join q{, }, @{ $vpc->{subnet_ids}         // [] };
+    printf "  Security groups: %s\n", join q{, }, @{ $vpc->{security_group_ids} // [] };
+  }
+
   printf "\nLogging\n";
   printf "  Log group:    %s\n", $lambda->{logs}->{group};
   printf "  Retention:    %d %s\n", $lambda->{logs}->{retention_days}, $lambda->{logs}->{retention_days} == 1 ? 'day' : 'days';
@@ -567,6 +581,10 @@ sub _run_pipeline {
   my ( $self, $target, @make_args ) = @_;
 
   $self->_load_lambda_env;
+
+  if ( $target eq 'lambda-pipeline' ) {
+    $self->_vpc_from_env( \%ENV );
+  }
 
   my $t0 = Time::HiRes::time();
 
@@ -1166,7 +1184,7 @@ default that applies in their place.
 
 Fields are scoped to the active C<trigger.type> via C<lambda-mapping.yml>'s
 C<applies_to>, so only the values relevant to your trigger are reported.
-Exits non-zero if any required values are missing.
+Exits non-zero if required values are missing or VPC configuration is invalid.
 
 =head2 generate-yaml
 
@@ -1281,6 +1299,48 @@ C<priority> change.
 A Function URL with streaming responses is also available for any function
 (see C<lambda-function-url> and C<test-streaming> in L</MAKEFILE TARGETS>);
 it is independent of C<TRIGGER_TYPE>.
+
+=head2 VPC configuration
+
+Any trigger type may attach its Lambda to an existing VPC:
+
+  lambda:
+    vpc:
+      subnet_ids:
+        - subnet-0123456789abcdef0
+        - subnet-1234567890abcdef0
+      security_group_ids:
+        - sg-0123456789abcdef0
+
+Both lists must be non-empty (at most 16 subnets and 5 security groups).
+The IDs must refer to resources in the same VPC and region. The builder
+validates list structure and ID syntax, not the network topology.
+
+C<lambda.env> represents the lists as comma-separated values in
+C<VPC_SUBNET_IDS> and C<VPC_SECURITY_GROUP_IDS>. C<generate-yaml> restores
+them as YAML lists. No VPC settings are emitted if omitted.
+
+The deployment pipeline attaches C<AWSLambdaVPCAccessExecutionRole> to
+the execution role before creating or updating the VPC configuration.
+The project's C<policies> file is not modified. The additional policy
+is retained on subsequent builds; the builder does not detach managed
+policies automatically. The deploying principal must also be permitted
+to describe the referenced EC2 network resources.
+
+For an existing function, edit the YAML and run C<alr-builder build-lambda>
+or regenerate C<lambda.env> with C<alr-builder check-env-file> and run
+C<make update-lambda-configuration>. VPC changes can take several minutes;
+the VPC pipeline waits up to 300 seconds by default (C<VPC_WAIT> overrides
+this in make). Omitting the VPC block does not detach an existing function.
+To detach explicitly, remove the VPC settings from the YAML, regenerate
+C<lambda.env>, and use C<alr-helper update-function-configuration>
+with a JSON file containing C<VpcConfig> with empty C<SubnetIds> and
+C<SecurityGroupIds> arrays, then refresh the deployment configuration.
+
+The selected subnets and security groups must allow access to the
+application's private resources. External service access requires
+appropriate routing or VPC endpoints. This builder does not create or
+modify VPCs, subnets, security groups or routes.
 
 =head2 lambda.yml structure
 
