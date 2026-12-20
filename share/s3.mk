@@ -45,7 +45,7 @@ $(CACHE_DIR)/lambda-s3-permission: \
 	  alr-helper report-step $@ done fail; \
 	  exit 1; \
 	fi; \
-	echo "$(BUCKET_NAME)" > $@ || { rm -f $@ && exit 1; }; \
+	alr-helper --report-step $@ get-lambda-policy $(FUNCTION_NAME) > $@ || { rm -f $@; exit 1; }; \
 	chmod 444 $@; \
 	alr-helper report-step $@ done ok
 
@@ -58,8 +58,8 @@ $(CACHE_DIR)/lambda-s3-trigger: \
 	if [[ -n "$(KEY_PREFIX)" ]]; then \
 	  notification_args="$$notification_args name:prefix,value:$(KEY_PREFIX)"; \
 	fi; \
-	alr-helper --report-step $@ put-bucket-notification $$notification_args || exit 1; \
-	echo "$(BUCKET_NAME)" > $@ || { rm -f $@ && exit 1; }; \
+	alr-helper --report-step $@ put-bucket-notification $$notification_args  || { rm -f $@; exit 1; }; \
+	alr-helper --report-step $@ get-bucket-notification $(BUCKET_NAME) > $@  || { rm -f $@; exit 1; }; \
 	chmod 444 $@; \
 	alr-helper report-step $@ done ok
 

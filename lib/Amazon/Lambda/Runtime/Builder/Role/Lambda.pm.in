@@ -420,28 +420,43 @@ sub cmd_lambda_list_eventsource_mappings {
 ########################################################################
   my ($self) = @_;
 
-  my ( $function_name, $arn_or_name, $uuid ) = $self->get_args;
+  my ( $function_name, $arn_or_name, @args ) = $self->get_args;
 
-  my $arn = $self->_resolve_arn($arn_or_name);
+  my $params = $self->_parse_params( { parameters => \@args, pascal => $FALSE } );
+
+  die "ERROR: usage: list-evensource-mappings function-name arn:|queue:\n"
+    if !$arn_or_name;
+
+  my $arn = eval { return $self->_resolve_arn($arn_or_name); };
+
+  if ( !$arn || $EVAL_ERROR ) {
+    if ( blessed($EVAL_ERROR) && $EVAL_ERROR->get_error == 400 ) {
+      my $err = $EVAL_ERROR->get_response;
+
+      if ( $err->{message} && $err->{message} =~ /does\snot\sexist/xsm ) {
+        warn $EVAL_ERROR;
+        local $EVAL_ERROR = undef;
+        return $self->_handle_response( { EventSourceMappings => [], } );
+      }
+      else {
+        die $EVAL_ERROR;
+      }
+    }
+
+    die $EVAL_ERROR;
+  }
 
   my $lambda = $self->_lambda;
 
-  my $rsp;
-
-  eval {
-    $rsp = $lambda->ListEventSourceMappings(
+  my $rsp = eval {
+    return $lambda->ListEventSourceMappings(
       { FunctionName => $function_name,
         $arn ? ( EventSourceArn => $arn ) : (),
       }
     );
-
-    return $rsp
-      if !$uuid;
-
-    return ( grep { $_->{UUID} eq $uuid } @{ $rsp->{EventSourceMappings} } );
   };
 
-  return $self->_handle_response($rsp);
+  return $self->_handle_response( $rsp, $params->{filter} );
 }
 
 ########################################################################

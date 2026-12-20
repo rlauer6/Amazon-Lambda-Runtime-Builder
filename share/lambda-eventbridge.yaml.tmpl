@@ -1,7 +1,8 @@
+version: 1.4.5
 image:
-  handler: '@app_name@::Lambda::Handler'
+  handler: @module_name@
 lambda:
-  name: lambda-handler
+  name: @project_name@
 trigger:
   type: eventbridge
   schedule: rate(1 day)

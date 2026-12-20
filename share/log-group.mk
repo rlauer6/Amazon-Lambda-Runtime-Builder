@@ -26,10 +26,11 @@ $(CACHE_DIR)/log-group: $(CACHE_DIR)/lambda-function | $(CACHE_DIR)
 	log_group="/aws/lambda/$(FUNCTION_NAME)"; \
 	existing="$$(alr-helper --report-step $@ describe-log-groups $$log_group filter=logGroups[0].arn 2>/dev/null)"; \
 	if [[ -z "$$existing" ]]; then \
-	    alr-helper --report-step $@ create-log-group $$log_group || exit 1; \
+	    alr-helper --report-step $@ create-log-group $$log_group || { rm -f $@ && exit 1; }; \
 	fi; \
-	alr-helper --report-step $@ put-retention-policy $$log_group $(LOG_RETENTION) || exit 1; \
-	echo "$(LOG_RETENTION)" > $@ && chmod 444 $@
+	alr-helper --report-step $@ put-retention-policy $$log_group $(LOG_RETENTION) || { rm -f $@ && exit 1; }; \
+	alr-helper describe-log-group $$log_group > $@ || { rm -f $@ && exit 1; }; \
+	chmod 444 $@
 	alr-helper report-step $@ done ok
 
 .PHONY: log-group

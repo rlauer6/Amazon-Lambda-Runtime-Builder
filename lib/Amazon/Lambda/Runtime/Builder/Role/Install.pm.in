@@ -1,8 +1,8 @@
 package Amazon::Lambda::Runtime::Builder::Role::Install;
 
+use Carp;
 use CLI::Simple::Constants qw(:booleans);
-use CLI::Simple::Utils qw(slurp toPascalCase choose);
-
+use CLI::Simple::Utils qw(slurp slurp_json toPascalCase choose);
 use Cwd qw(cwd);
 use Data::Dumper;
 use English qw(-no_match_vars);
@@ -10,7 +10,7 @@ use File::Basename qw(dirname basename);
 use File::Copy;
 use File::Find;
 use File::Path qw(make_path);
-use List::Util qw(none);
+use List::Util qw(none head);
 use Role::Tiny;
 
 ########################################################################
@@ -18,74 +18,246 @@ sub cmd_install {
 ########################################################################
   my ($self) = @_;
 
-  my ( $app_name, $trigger_type, @extra_permissions ) = $self->get_args;
+  my ( $name, $trigger_type, @extra_permissions ) = $self->get_args;
 
-  die "ERROR: usage: alr-builder install app-name\n"
-    if !$app_name;
+  die "ERROR: usage: alr-builder install project-name\n"
+    if !$name;
 
-  my @app_parts = split /::/xsm, $app_name;
-
-  for my $part ( map { ( toPascalCase($_) ) } @app_parts ) {
-    die "ERROR: invalid app name segment '$part' (must be a valid Perl identifier)\n"
-      if $part !~ /\A[A-Za-z][A-Za-z0-9]*\z/xsm;
+  if ( $trigger_type && $trigger_type =~ /[:]/xsm ) {
+    @extra_permissions = ( $trigger_type, @extra_permissions );
+    $trigger_type      = q{};
   }
 
-  $app_name = join q{::}, map { ( toPascalCase($_) ) } @app_parts;
+  if ( !$trigger_type ) {
+    $trigger_type //= 'eventbridge';
+    $self->get_logger->warn( sprintf 'no trigger type specified...using default: %s', $trigger_type );
+  }
 
-  my $app_path = 'lib/' . join q{/}, map { ( toPascalCase($_) ) } @app_parts;
+  my $normalized_project = $self->_normalize_project_name($name);
 
-  $self->get_logger->debug(
-    Dumper(
-      [ app_parts => \@app_parts,
-        app_name  => $app_name,
-        app_path  => $app_path
-      ]
-    )
+  my ( $module_name, $project_name, $project_path ) = @{$normalized_project}{qw(module_name project_name project_path)};
+
+  my $install_dir = $self->_check_install_dir($project_name);
+
+  my $dist_dir = $self->get_dist_dir;
+
+  my $policy_config = slurp_json("$dist_dir/policies.json");
+
+  my @valid_triggers = keys %{ $policy_config->{trigger_type_map} };
+
+  die sprintf "ERROR: invalid trigger type - must be one of %s\n", join q{,}, @valid_triggers
+    if none { $trigger_type eq $_ } @valid_triggers;
+
+  my $policies = $self->_write_policies( $install_dir, $trigger_type, @extra_permissions );
+
+  my $policy_file = $policies->get_outfile;
+
+  my $configuration_info = <<"END_OF_TEXT";
+
+-----------------------
+Installation Parameters
+-----------------------
+INSTALLATION DIRECTORY: $install_dir
+           MODULE NAME: $module_name
+          PROJECT NAME: $project_name
+          PROJECT PATH: $project_path
+          TRIGGER TYPE: $trigger_type
+              POLICIES: $policy_file
+
+END_OF_TEXT
+
+  print {*STDOUT} $configuration_info;
+
+  if ( !$self->get_force ) {
+    if ( !$self->confirm('A new project will be created') ) {
+      return $FAILURE;
+    }
+  }
+
+  $self->_install_manifest( $install_dir, $dist_dir );
+
+  $self->_install_project_mk( $install_dir, $dist_dir );
+
+  my $parameters = {
+    project_name => $project_name,
+    module_name  => $module_name,
+    topic_name   => $self->get_topic_name  // 'my-topic',
+    queue_name   => $self->get_queue_name  // 'my-queue',
+    bucket_name  => $self->get_bucket_name // 'my-bucket',
+  };
+
+  $self->_install_templates(
+    parameters   => $parameters,
+    project_path => $project_path,
+    install_dir  => $install_dir,
+    trigger_type => $trigger_type,
+    dist_dir     => $dist_dir,
+    policies     => $policies,
   );
 
-  my $install_dir = $self->get_install_dir // cwd;
-  my $manifest    = $self->get_manifest();
-  my $dist_dir    = $self->get_dist_dir;
+  $self->_install_lambda_config( $install_dir, $trigger_type, $policies );
+
+  $self->tree($install_dir);
+
+  $self->get_logger->info('See the `policies` file to view or edit the list of managed policies');
+  $self->get_logger->info( sprintf 'that have been enabled for this trigger type (%s)', $trigger_type );
+  $self->get_logger->info('Installation complete...installed assets:');
+
+  return $SUCCESS;
+}
+
+########################################################################
+sub _install_templates {
+########################################################################
+  my ( $self, %args ) = @_;
+
+  my ( $install_dir, $dist_dir, $trigger_type, $project_path, $policies, $parameters )
+    = @args{qw(install_dir dist_dir trigger_type project_path policies parameters)};
+
+  my $manifest = $self->get_manifest;
+
+  my @templates = @{ $manifest->{templates} };
+
+  my ( $module_name, $project_name, $bucket_name, $queue_name, $topic_name )
+    = @{$parameters}{qw(module_name project_name bucket_name queue_name topic_name)};
+
+  ($project_name) = split /::/xsm, lc $project_name;
+
+  foreach my $tmpl (@templates) {
+    my $content = slurp( sprintf '%s/%s', $dist_dir, basename($tmpl) );
+
+    $content =~ s/[@]module_name[@]/$module_name/xsmg;
+    $content =~ s/[@]project_name[@]/$project_name/xsmg;
+    $content =~ s/[@]queue_name[@]/$queue_name/xsmg;
+    $content =~ s/[@]topic_name[@]/$topic_name/xsmg;
+    $content =~ s/[@]bucket_name[@]/$bucket_name/xsmg;
+
+    if ( $tmpl =~ /Handler/xsm ) {
+      foreach my $type ( @{ $policies->get_valid_trigger_types } ) {
+        my $mark = $trigger_type eq $type ? q{} : q{# };
+        $content =~ s/[@]$type[@]/$mark/xsmg;
+      }
+    }
+
+    my $dest_path = choose {
+
+      if ( $tmpl =~ /[.]pm/xsm ) {
+        my $dest = sprintf '%s/%s/%s', $install_dir, $project_path, dirname($tmpl);
+        make_path($dest);
+
+        return sprintf '%s/%s', $dest, basename( $tmpl, '.tmpl' );
+      }
+
+      return sprintf '%s/%s', $install_dir, basename( $tmpl, '.tmpl' );
+    };
+
+    $self->get_logger->info( sprintf 'writing %s...', $dest_path );
+
+    open my $fh, '>', $dest_path
+      or do {
+      $self->get_logger->error("ERROR: could not open $dest_path for writing\n$OS_ERROR");
+      return $FAILURE;
+      };
+
+    print {$fh} $content;
+
+    close $fh;
+  }
+  return;
+}
+
+########################################################################
+sub _write_policies {
+########################################################################
+  my ( $self, $install_dir, $trigger_type, @extra_permissions ) = @_;
+
+  my %extra = $self->_extra_permissions(@extra_permissions);
+
+  my $policies = eval {
+    return Amazon::Lambda::Runtime::Builder::Policies->new(
+      trigger_type => $trigger_type,
+      outfile      => sprintf( '%s/policies', $install_dir ),
+      %extra,
+    );
+  };
+
+  if ( !$policies ) {
+    $self->get_logger->error("ERROR: could not create policies file\n$EVAL_ERROR");
+    return $FAILURE;
+  }
+
+  $policies->write_policies;
+
+  return $policies;
+}
+
+########################################################################
+sub _check_install_dir {
+########################################################################
+  my ( $self, $project_name ) = @_;
+
+  my $install_dir = $self->get_install_dir;
+
+  if ( !$install_dir ) {
+    $install_dir = sprintf '%s/%s', cwd, $project_name;
+  }
+
+  croak "ERROR: The installation directory must reflect the application name. Example: MyApp-Lambda-Handler\n"
+    if $install_dir !~ /$project_name/xsm;
 
   if ( !-d $install_dir ) {
     make_path($install_dir);
   }
 
-  my $manifest_files = $manifest->{files};
+  return $install_dir;
+}
 
-  foreach my $file ( keys %{$manifest_files} ) {
-    my $entry = $manifest_files->{$file};
-    my ( $dest, $overwrite ) = ref $entry ? ( $entry->{dest}, $entry->{overwrite} ) : ( $entry, undef );
+########################################################################
+sub _normalize_project_name {
+########################################################################
+  my ( $self, $project_name ) = @_;
 
-    my $src = sprintf '%s/%s', $dist_dir, basename($file);
-    my $dir = dirname($dest);
-
-    if ( !-d "$install_dir/$dir" ) {
-      make_path("$install_dir/$dir");
-    }
-
-    if ( -e "$install_dir/$dest" ) {
-      if ( $overwrite eq 'never' ) {
-        $self->get_logger->warn("$dest exists - leaving as-is (customized template)");
-        next;
-      }
-      elsif ( $overwrite ne 'always' ) {
-        if ( !$self->get_force ) {
-          $self->logger->error("$install_dir/$dest exists...use --force\n");
-          return $FAILURE;
-        }
-      }
-    }
-
-    $self->get_logger->info( sprintf 'copying %s -> %s', $src, "$install_dir/$dest" );
-
-    copy( $src, "$install_dir/$dest" )
-      or $self->get_logger->warn("WARNING: could not copy $src to $install_dir/$dest\n");
+  if ( $project_name !~ /[-]Lambda[-]Handler$/xsm ) {
+    $project_name = sprintf '%s-Lambda-Handler', $project_name;
   }
+
+  my @project_parts = split /[-]/xsm, $project_name;
+
+  for my $part ( map { ( toPascalCase($_) ) } @project_parts ) {
+    die "ERROR: invalid project name segment '$part' (must be a valid Perl identifier)\n"
+      if $part !~ /\A[A-Za-z][A-Za-z0-9]*\z/xsm;
+  }
+
+  my $module_name = join q{::}, map { ( toPascalCase($_) ) } @project_parts;
+
+  my $project_path = 'lib/' . join q{/}, map { ( toPascalCase($_) ) } head( -1, @project_parts );
+
+  $self->get_logger->debug(
+    Dumper(
+      [ project_parts => \@project_parts,
+        module_name   => $module_name,
+        project_path  => $project_path,
+        project_name  => $project_name,
+      ]
+    )
+  );
+
+  return {
+    project_path => $project_path,
+    module_name  => $module_name,
+    project_name => $project_name
+  };
+}
+
+########################################################################
+sub _install_project_mk {
+########################################################################
+  my ( $self, $install_dir, $dist_dir ) = @_;
 
   # update or install project.mk with builder stub
   if ( !-e "$install_dir/project.mk" ) {
     my $src = sprintf '%s/builder.stub', $dist_dir;
+
     copy( $src, "$install_dir/project.mk" )
       or $self->get_logger->warn("WARNING: could not copy builder.stub to $install_dir/project.mk\n");
   }
@@ -99,6 +271,7 @@ sub cmd_install {
       $self->get_logger->info('project.mk already contains builder.mk integration - skipping');
     }
     else {
+      $self->get_logger->info('adding Amazon::Lambda::Runtime::builder integration to existing project.mk');
       $project_mk_src .= "\n$builder_stub";
 
       rename "$install_dir/project.mk", "$install_dir/project.mk.bak";
@@ -120,10 +293,77 @@ sub cmd_install {
     }
   }
 
-  if ( !$trigger_type ) {
-    $trigger_type //= 'eventbridge';
-    $self->get_logger->warn( sprintf 'no trigger type specified...using default: %s', $trigger_type );
+  return;
+}
+
+########################################################################
+sub _install_manifest {
+########################################################################
+  my ( $self, $install_dir, $dist_dir ) = @_;
+
+  my $manifest_files = $self->get_manifest->{files};
+
+  foreach my $file ( keys %{$manifest_files} ) {
+    my $entry = $manifest_files->{$file};
+    my ( $dest, $overwrite ) = ref $entry ? ( $entry->{dest}, $entry->{overwrite} ) : ( $entry, undef );
+    $overwrite //= 'never';
+
+    my $src = sprintf '%s/%s', $dist_dir, basename($file);
+    my $dir = dirname($dest);
+
+    if ( !-d "$install_dir/$dir" ) {
+      make_path("$install_dir/$dir");
+    }
+
+    if ( -e "$install_dir/$dest" ) {
+      if ( $overwrite eq 'never' ) {
+        $self->get_logger->warn("$dest exists - leaving as-is (customized template)");
+        next;
+      }
+      elsif ( $overwrite ne 'always' ) {
+        if ( !$self->get_force ) {
+          $self->get_logger->error("$install_dir/$dest exists...use --force\n");
+          return $FAILURE;
+        }
+      }
+    }
+
+    $self->get_logger->info( sprintf 'copying %s -> %s', $src, "$install_dir/$dest" );
+
+    copy( $src, "$install_dir/$dest" )
+      or $self->get_logger->warn("WARNING: could not copy $src to $install_dir/$dest\n");
   }
+
+  return;
+}
+
+########################################################################
+sub _install_lambda_config {
+########################################################################
+  my ( $self, $install_dir, $trigger_type, $policies ) = @_;
+
+  my $src = sprintf '%s/lambda-%s.yaml', $install_dir, $trigger_type;
+
+  if ( !-e $src ) {
+    $self->get_logger->error( sprintf "ERROR: invalid trigger type: only types  %s\n",
+      join q{,}, @{ $policies->get_valid_trigger_types } );
+    return $FAILURE;
+  }
+
+  $self->get_logger->info( sprintf 'trigger type: %s. Installing to %s', $trigger_type, 'lambda.yml' );
+
+  my $dest = sprintf '%s/lambda.yml', $install_dir;
+
+  copy( $src, $dest );
+
+  return;
+}
+
+########################################################################
+sub _extra_permissions {
+########################################################################
+
+  my ( $self, @extra_permissions ) = @_;
 
   require Amazon::Lambda::Runtime::Builder::Policies;
 
@@ -133,6 +373,7 @@ sub cmd_install {
 
   foreach (@extra_permissions) {
     my ( $service, $access_type ) = split /[:]/xsm, $_;
+
     if ( !$access_type || none { $access_type eq $_ } qw(ro full) ) {
       $self->get_logger->error('ERROR: invalid permission: use service:ro|full');
       return $FAILURE;
@@ -146,78 +387,7 @@ sub cmd_install {
     $extra{$service} = $access_type eq 'full' ? $TRUE : $FALSE;
   }
 
-  my $policies = eval { Amazon::Lambda::Runtime::Builder::Policies->new( trigger_type => $trigger_type, outfile => 'policies',
-      %extra, ); };
-
-  if ( !$policies ) {
-    $self->get_logger->error("ERROR: could not create policies file\n$EVAL_ERROR");
-    return $FAILURE;
-  }
-
-  $policies->write_policies;
-
-  $self->get_logger->warn('See the `policies` file to view or edit the list of managed policies');
-  $self->get_logger->warn( sprintf 'that have been enabled for this trigger type (%s)', $trigger_type );
-  $self->get_logger->info('Installation complete...installed assets:');
-
-  my @templates = @{ $manifest->{templates} };
-
-  foreach my $tmpl (@templates) {
-    my $content = slurp( sprintf '%s/%s', $dist_dir, basename($tmpl) );
-    $content =~ s/[@]app_name[@]/$app_name/xsmg;
-
-    if ( $tmpl =~ /Handler/xsm ) {
-      foreach my $type ( @{ $policies->get_valid_trigger_types } ) {
-        my $mark = $trigger_type eq $type ? q{ } : q{# };
-        $content =~ s/[@]$type[@]/$mark/xsmg;
-      }
-    }
-
-    my $dest_path = choose {
-
-      if ( $tmpl =~ /[.]pm/xsm ) {
-        my $dest = sprintf '%s/%s/%s', $install_dir, $app_path, dirname($tmpl);
-        make_path($dest);
-
-        return sprintf '%s/%s', $dest, basename( $tmpl, '.tmpl' );
-      }
-
-      return sprintf '%s/%s', $install_dir, basename( $tmpl, '.tmpl' );
-    };
-
-    $self->get_logger->info( sprintf 'writing %s...', $dest_path );
-
-    open my $fh, '>', $dest_path
-      or do {
-      $self->get_logger->error("ERROR: could not open $dest_path for writing\n$OS_ERROR");
-      return $FAILURE;
-      };
-
-    print {$fh} $content;
-
-    close $fh;
-  }
-
-  {
-
-    my $src = sprintf '%s/lambda-%s.yaml', $install_dir, $trigger_type // 'eventbridge';
-
-    if ( !-e $src ) {
-      $self->get_logger->error( sprintf "ERROR: invalid trigger type: only types  %s\n",
-        join q{,}, @{ $policies->get_valid_trigger_types } );
-      return $FAILURE;
-    }
-
-    $self->get_logger->info( sprintf 'trigger type: %s. Installing to %s', $trigger_type, 'lambda.yaml' );
-
-    my $dest = sprintf '%s/lambda.yaml', $install_dir;
-
-    copy( $src, $dest );
-  }
-
-  $self->tree($install_dir);
-
-  return $SUCCESS;
+  return %extra;
 }
 
 ########################################################################

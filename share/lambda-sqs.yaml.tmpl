@@ -1,0 +1,12 @@
+version: 1.4.5
+image:
+  handler: @module_name@
+lambda:
+  name: @project_name@
+trigger:
+  type: sqs
+  queue:
+    dlq:
+      name: @queue_name@-dlq
+    name: @queue_name@
+    visibility_timeout: '360'

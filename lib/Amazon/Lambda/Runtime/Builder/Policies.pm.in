@@ -200,7 +200,7 @@ sub write_policies {
     }
   }
 
-  return;
+  return $outfile;
 }
 
 ########################################################################
@@ -422,15 +422,16 @@ A hash whose keys are every valid trigger type - this is where
 C<valid_trigger_types> comes from - and whose values are arrays of
 C<execution> category keys that trigger type requires beyond C<basic>.
 Most trigger types require nothing beyond the basic execution policy and
-so map to an empty array; C<s3-sqs> is the one exception today, mapping
-to C<["s3-sqs"]> so that C<AWSLambdaSQSQueueExecutionRole> is
-automatically enabled whenever C<trigger_type> is C<s3-sqs>.
+so map to an empty array; C<s3-sqs> and C<sqs> map to C<["s3-sqs"]>
+so that C<AWSLambdaSQSQueueExecutionRole> is automatically enabled for
+both queue-based triggers. Direct SQS needs no additional service policy.
 
   "trigger_type_map" : {
     "alb"         : [],
     "eventbridge" : [],
     "sns"         : [],
     "s3-direct"   : [],
+    "sqs"         : ["s3-sqs"],
     "s3-sqs"      : ["s3-sqs"]
   }
 

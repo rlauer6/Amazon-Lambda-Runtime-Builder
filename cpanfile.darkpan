@@ -1,0 +1,14 @@
+requires 'Amazon::API::CloudFront', '1.43.90';
+requires 'Amazon::API::CloudWatchLogs', '1.43.90';
+requires 'Amazon::API::ECR', '1.43.90';
+requires 'Amazon::API::ELBv2', '1.43.90';
+requires 'Amazon::API::EventBridge', '1.43.90';
+requires 'Amazon::API::IAM', '1.43.90';
+requires 'Amazon::API::Lambda', '1.43.90';
+requires 'Amazon::API::SNS', '1.43.90';
+requires 'Amazon::API::SQS', '1.43.90';
+requires 'Amazon::API::STS', '1.43.90';
+requires 'Amazon::Credentials', '2.0.0';
+requires 'Amazon::S3::Lite', '0';
+requires 'CLI::Simple', '0';
+requires 'Data::NestedKey', '1.2.1';

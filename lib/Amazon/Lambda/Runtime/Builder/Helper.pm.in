@@ -179,12 +179,12 @@ sub _handle_return {
       return $status eq $SUCCESS ? 'ok' : 'fail';
     }
 
+    my $message = $err->get_response;
+
     my $err_code = $err->get_error;
 
     return 'not-found'
       if $err_code && $err_code eq '404';
-
-    my $message = $err->get_response;
 
     return 'fail'
       if !ref $message;  # let's not guess
@@ -194,6 +194,9 @@ sub _handle_return {
 
     return 'not-found'
       if $message->{__type} && $message->{__type} =~ /notfound/xsmi;
+
+    return 'not-found'
+      if $message->{message} && $message->{message} =~ /does\snot\sexist/xsmi;
 
     return 'fail';
   };
@@ -244,6 +247,60 @@ sub _fetch_meta {
   my $meta      = $tar->get_content("$dist_name/META.json");
 
   return decode_json($meta);
+}
+
+########################################################################
+sub cmd_delete_docker_image {
+########################################################################
+  my ($self) = @_;
+
+  my ($image) = $self->get_args;
+
+  if ( $image !~ /:latest$/xsm ) {
+    $image = "$image:latest";
+  }
+
+  my ( $repository, $tag ) = $image =~ /^(.*):([^:]+)$/xsm;
+
+  my $report_step = $self->get_report_step;
+
+  my $image_list = $self->_fetch_docker_image_list;
+
+  if ( none { $_->{Repository} eq $repository && $_->{Tag} eq $tag } @{$image_list} ) {
+    return $SUCCESS
+      if !$report_step;
+
+    return $self->cmd_report_step( $report_step, $self->command, 'not-found' );
+  }
+
+  system 'docker', 'rmi', $image;
+
+  my $status = $CHILD_ERROR ? 'fail' : 'ok';
+
+  return $status eq 'fail' ? $FAILURE : $SUCCESS
+    if !$report_step;
+
+  return $self->cmd_report_step( $report_step, $self->command, $status );
+}
+
+#########################################################################
+sub _fetch_docker_image_list {
+#########################################################################
+  my ($self) = @_;
+
+  open my $fh, 'docker images --format json|' ## no critic
+    or die "ERROR: could not open docker for reading\n$OS_ERROR";
+
+  my @lines;
+
+  while (<$fh>) {
+    chomp;
+    push @lines, $_;
+  }
+
+  close $fh;
+
+  return decode_json sprintf '[ %s ]', join q{,}, @lines;
 }
 
 ########################################################################
@@ -419,6 +476,8 @@ sub main {
     'create-role'                      => \&cmd_iam_create_role,
     'create-topic'                     => \&cmd_sns_create_topic,
     'delete-alb-listener-rule'         => \&cmd_elbv2_delete_alb_listener_rule,
+    'delete-bucket'                    => \&cmd_s3_delete_bucket,
+    'delete-docker-image'              => \&cmd_delete_docker_image,
     'delete-eventsource-mappings'      => \&cmd_lambda_delete_eventsource_mappings,
     'delete-function'                  => \&cmd_lambda_delete_function,
     'delete-function-url-config'       => \&cmd_lambda_delete_function_url_config,
@@ -434,7 +493,6 @@ sub main {
     'describe-listeners'               => \&cmd_elbv2_describe_listeners,
     'describe-load-balancers'          => \&cmd_elbv2_describe_load_balancers,
     'describe-log-groups'              => \&cmd_logs_describe_log_groups,
-    'get-alb-target-group'             => \&cmd_elbv2_get_alb_target_group,
     'deregister-alb-target'            => \&cmd_elbv2_deregister_alb_target,
     'delete-alb-target-group'          => \&cmd_elbv2_delete_alb_target_group,
     'describe-log-streams'             => \&cmd_logs_describe_log_streams,
@@ -445,6 +503,7 @@ sub main {
     'disable-rule'                     => \&cmd_eventbridge_disable_rule,
     'ecr-login'                        => \&cmd_ecr_login,
     'enable-rule'                      => \&cmd_eventbridge_enable_rule,
+    'get-alb-target-group'             => \&cmd_elbv2_get_alb_target_group,
     'get-account'                      => \&cmd_sts_get_account,
     'get-alb-listener-rule'            => \&cmd_elbv2_get_alb_target_group,
     'get-bucket-notification'          => \&cmd_s3_get_bucket_notification_configuration,
@@ -644,6 +703,18 @@ JSON file is slurped and used as the entire request body.
 =item B<put-retention-policy> I<log-group> I<days>
 
 [write] Set a log group's retention, in days.
+
+=back
+
+=head3 Docker Functions
+
+=over 4
+
+=item B<delete-docker-image> I<image>
+
+[local] Delete a local Docker image. If I<image> has no tag,
+C<latest> is assumed. An image that does not exist is treated as an
+already-complete operation when invoked by the teardown pipeline.
 
 =back
 

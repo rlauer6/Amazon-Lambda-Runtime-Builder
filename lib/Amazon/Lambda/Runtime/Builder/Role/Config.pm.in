@@ -10,16 +10,16 @@ use List::Util qw(pairs);
 
 use Role::Tiny;
 
+our $VERSION = '@PACKAGE_VERSION@';
+
 ########################################################################
 sub _env_file {
 ########################################################################
   my ($self) = @_;
 
-  my $config = $self->get_config_file // 'lambda.env';
+  my $config = $self->get_config_file;
 
-  return $config =~ /[.]ya?ml$/xsm
-    ? $config =~ s/[.]ya?ml$/.env/r
-    : $config;
+  return $config =~ /[.]ya?ml$/xsm ? $config =~ s/[.]ya?ml$/.env/r : $config;
 }
 
 ########################################################################
@@ -27,11 +27,22 @@ sub _yaml_file {
 ########################################################################
   my ($self) = @_;
 
-  my $config = $self->get_config_file // 'lambda.env';
+  my $config = $self->get_config_file;
 
-  return $config =~ /[.]ya?ml$/xsm
-    ? $config
-    : $config =~ s/[.]env$/.yaml/r;
+  return $config
+    if $config =~ /[.]ya?ml$/xsm;
+
+  my $yaml_file = $config =~ s/[.]env$/.yml/r;
+
+  return $yaml_file
+    if -e $yaml_file;
+
+  my $legacy_file = $config =~ s/[.]env$/.yaml/r;
+
+  return $legacy_file
+    if -e $legacy_file;
+
+  return $yaml_file;
 }
 
 ########################################################################
@@ -167,7 +178,7 @@ sub _generate_lambda_env {
   my $config = $yaml->[0];
 
   # Re-load the mapping with @FIELD@ tokens interpolated from values the
-  # user supplied in lambda.yaml (e.g. FUNCTION_NAME <- lambda.name), so
+  # user supplied in lambda.yml (e.g. FUNCTION_NAME <- lambda.name), so
   # the mapping's derived defaults (REPO_NAME/ROLE_NAME/RULE_NAME) are
   # already concrete when we walk them.
   my $mapping_doc = $self->_load_mapping( $self->_mapping_subst($config) );
@@ -181,7 +192,7 @@ sub _generate_lambda_env {
 
     # Skip fields that don't apply to this project's trigger type (e.g.
     # trigger.bucket/BUCKET_NAME is s3-sqs-only and must not block
-    # regeneration for an sns- or eventbridge-typed lambda.yaml).
+    # regeneration for an sns- or eventbridge-typed lambda.yml).
     if ( $entry->{applies_to} ) {
       next if !defined $trigger_type || !grep { $_ eq $trigger_type } @{ $entry->{applies_to} };
     }
@@ -190,7 +201,7 @@ sub _generate_lambda_env {
     my $var   = $entry->{env};
     my $value = _yaml_get( $config, $path );
 
-    # Not supplied in lambda.yaml: fall back to the (already-interpolated)
+    # Not supplied in lambda.yml: fall back to the (already-interpolated)
     # mapping default instead of dropping the field, so lambda.env is
     # self-complete and REPO_NAME/ROLE_NAME/RULE_NAME carry the values
     # derived from FUNCTION_NAME rather than relying on Makefile fallbacks.
@@ -215,13 +226,13 @@ sub _generate_lambda_env {
     }
 
     $prev_section = $section;
-    push @lines, sprintf '%-20s= %s', $var, $value;
+    push @lines, sprintf '%-24s= %s', $var, $value;
   }
 
-  my $header = sprintf <<'END_HEADER', $mapping_version;
-# lambda.env - GENERATED from lambda.yaml by alr-builder (mapping v%s)
-# Hand edits will be overwritten. Edit lambda.yaml instead, or
-# delete lambda.yaml to make this file hand-editable.
+  my $header = sprintf <<'END_HEADER', $yaml_file, $mapping_version, $yaml_file, $yaml_file;
+# lambda.env - GENERATED from %s by alr-builder (mapping v%s)
+# Hand edits will be overwritten. Edit %s instead, or
+# delete %s to make this file hand-editable.
 END_HEADER
 
   open my $fh, '>', $env_file
@@ -334,7 +345,7 @@ sub _validate_constraints {
 
       return;
     },
-    's3-sqs' => sub {
+    sqs => sub {
       my ($provided) = @_;
 
       my $timeout    = $provided->{TIMEOUT}            // 0;
@@ -352,6 +363,8 @@ sub _validate_constraints {
     'sns'         => sub {return},  # no constraints (or add TOPIC_NAME check)
     's3-direct'   => sub {return},  # no constraints (or add BUCKET check)
   );
+
+  $check{'s3-sqs'} = $check{sqs};
 
   $check{$trigger_type}->($provided);
 

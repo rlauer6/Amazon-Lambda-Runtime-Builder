@@ -1,3 +1,196 @@
+Sun Dec 20 14:15:07 2026  Rob Lauer  <rclauer@gmail.com>
+
+	[1.7.0-1]:
+	* README.md: generated
+	* GETTING-STARTED.md: document direct SQS trigger
+	* .includes/add-plugin.mk: added by CPAN::Maker::Bootstrapper
+	* .includes/build-init.mk: likewise
+	* .includes/builder.mk: likewise
+	* .includes/test.mk: likewise
+	* deps.mk: generated
+	* test-requires: add test dependencies
+	* cpanfile: generated
+	* buildspec.yml
+	(extra-files): + share/lambda-sqs.yaml.tmpl, share/payload-sqs.json
+	* lib/Amazon/Lambda/Runtime/Builder.pm.in
+	- pod updates
+	(_get_deployment): support sqs trigger
+	(_get_s3_sqs_deployment): reuse common SQS deployment data
+	(_get_sqs_deployment): new
+	(_render_deployment): support sqs trigger
+	(_render_s3_sqs_deployment): reuse common SQS rendering
+	(_render_sqs_deployment): new
+	* lib/Amazon/Lambda/Runtime/Builder/Policies.pm.in: pod updates
+	* lib/Amazon/Lambda/Runtime/Builder/Role/Config.pm.in
+	(_validate_constraints): check visibility timeout for sqs trigger
+	* share/Handler.pm.tmpl: register SQS handler for sqs trigger
+	* share/MANIFEST.json: add sqs configuration template
+	* share/Makefile.mk
+	(lambda-pipeline): support sqs trigger
+	(lambda-teardown): likewise
+	* share/lambda-mapping.yml
+	- mapping version 1.6
+	- enable queue settings for sqs trigger
+	* share/lambda-sqs.yaml.tmpl: new
+	* share/payload-sqs.json: new
+	* share/policies.json: enable SQS execution policy for sqs trigger
+	* share/sqs.mk
+	(sqs-dlq)
+	- match exact queue name
+	- check queue creation failure
+	- remove failed sentinel
+	(sqs-queue)
+	- match exact queue name
+	(lambda-sqs-trigger)
+	- omit invoke permission for direct SQS
+	(lambda-sqs-pipeline)
+	- omit S3 notification for direct SQS
+	(_lambda-sqs-teardown)
+	- omit S3 notification removal for direct SQS
+	* t/sqs-trigger.t: new
+
+Tue Sep  1 17:14:47 2026  Rob Lauer  <rclauer@gmail.com>
+
+	[1.6.0]:
+	* VERSION: bump
+	* release-notes.md: updates
+	* release-notes/release-notes-1.6.0.md: new
+	* README.md: generated
+	* TUTORIAL.md: likewise
+	* Makefile: updated by CPAN::Maker::Bootstrapper
+	* .gitignore: likewise
+	* .includes/local.mk: likewise
+	* .includes/perl.mk: likewise
+	* .includes/update.mk: likewise
+	* .includes/bootstrap.mk: added by CPAN::Maker::Bootstrapper
+	* requires
+	- Amazon::API@2.8.0
+	- Amazon::API::*@1.43.90
+	* cpanfile: likewise
+	* project.mk
+	- use cpm instead of cpanm
+	* share/build-mirrors: new
+	* buildspec.yml:
+	(extra-files): + share/build-mirrors
+	* lib/Amazon/Lambda/Runtime/Builder.pm.in
+	- + options bucket-name, create-bucket, alb-path, queue-name, topic-name
+	- pod updates
+	(cmd_show_deployment): new
+	(_get_deployment): new
+	(_load_from_cache): new
+	(_get_common_deployment): new
+	(_get_s3_sqs_deployment): new
+	(_get_s3_direct_deployment): new
+	(_render_s3_direct_deployment): new
+	(_render_s3_sqs_deployment): new
+	(_render_deployment): new
+	(_read_cache): new
+	(_read_cache_json): new
+	(confirm): new
+	(main)
+	- +show-deployment command
+	- +cache, json options
+	* lib/Amazon/Lambda/Runtime/Builder/Helper.pm.in
+	- + delete-bucket
+	- POD updates
+	(_handle_return)
+	- recognize 'does not exist' as not-found
+	(cmd_delete_docker_image): new
+	(_fetch_docker_image_list): new
+	(main): +delete-docker-image
+	* lib/Amazon/Lambda/Runtime/Builder/Policies.pm.in
+	(write_policies)
+	- return $outfile
+	* lib/Amazon/Lambda/Runtime/Builder/Role/Config.pm.in
+	(_env_file)
+	- derive .env filename from .yml or .yaml
+	(_yaml_file)
+	- prefer .yml, fall back to .yaml
+	(_generate_lambda_env)
+	- regenerate lambda.env from YAML when stale
+	* lib/Amazon/Lambda/Runtime/Builder/Role/Install.pm.in
+	(cmd_install)
+	- setup defaults
+	- use 'project-name' instead of 'app-name'
+	- support missing trigger-type then permissions
+	- normalize project name (force -Lambda-Handler convention)
+	- output configuration and prompt
+	- refactored for clarity
+	(_install_templates): new
+	(_write_policies): new
+	(_check_install_dir): new
+	(_normalize_project_name): new
+	(_install_project_mk): new
+	(_install_manifest): new
+	(_install_lambda_config): new
+	(_extra_permissions): new
+	* lib/Amazon/Lambda/Runtime/Builder/Role/Lambda.pm.in
+	(cmd_lambda_list_eventsource_mappings)
+	- support filter= parameter
+	- output empty response if not found
+	* lib/Amazon/Lambda/Runtime/Builder/Role/S3.pm.in
+	(cmd_s3_delete_bucket): new
+	* lib/Amazon/Lambda/Runtime/Builder/Role/SQS.pm.in
+	(cmd_sqs_delete_queue)
+	- handle case when queue does not exist
+	* lib/Amazon/Lambda/Runtime/Builder/Tutorial.pm.in: pod corrections
+	* share/MANIFEST.json
+	(files): +build-mirrors
+	(templates): Handler/, not Lambda/
+	* share/Handler.pm.tmpl
+	- +$VERSION
+	- @app_name@ => @module_name@
+	* share/SNS.pm.tmpl: likewise
+	- +$VERSION
+	- package @module_name@::Event::SNS;
+	* share/SQS.pm.tmpl: likewise
+	* share/ALB.pm.tmpl: likewise
+	* share/EventBridge.pm.tmpl: likewise
+	* share/S3.pm.tmpl
+	- likewise
+	- get_object, not get_obj
+	* share/Makefile.mk
+	- default to lambda.yml
+	(lambda-inline-policies)
+	- output response as target
+	(docker-image-teardown): new
+	(lambda-teardown): +docker-image-teardown
+	* share/builder.mk
+	(docker-image-teardown): new
+	* share/lambda-alb.yaml.tmpl
+	- version
+	- handler => @module_name@
+	- lambda.name => @project_name@
+	- path => @path@
+	* share/lambda-eventbridge.yaml.tmpl
+	- likewise
+	- version
+	- fix name
+	* share/lambda-mapping.yml
+	- version
+	- role.profile, policies managed_file, policies.custom_file, region, trigger.priority
+	* share/lambda-s3-direct.yaml.tmpl
+	- version, handler, name, bucket
+	* share/lambda-s3-sqs.yaml.tmpl
+	- version, handler, name, type, bucket, prefix, event, queue
+	* share/lambda-sns.yaml.tmpl
+	- version, handler, name, topic_name
+	* share/log-group.mk
+	(log-group)
+	- make target describe-log-group output
+	* share/policies.json: fix policy names
+	* share/s3.mk
+	(lambda-s3-permission): make target response output
+	(lambda-s3-trigger): likewise
+	* share/sqs.mk
+	(sqs-queue-redrive)
+	- make target get-queue-attributes response output
+	(sqs-dlq): likewise
+	(sqs-queue): likewise
+	(lambda-concurrency): likewise
+	(lambda-sqs-trigger): likewise
+	(lambda-sqs-permission): likewise
+
 Sun Aug 30 08:35:54 2026  Rob Lauer  <rclauer@gmail.com>
 
 	[1.5.5]:
@@ -499,7 +692,7 @@ Sun Jun 21 05:21:44 2026  Rob Lauer  <rclauer@gmail.com>
 	* lib/Amazon/Lambda/Runtime/Builder/Role/Lambda.pm.in
 	(cmd_lambda_get_function_arn): new
 	(_lambda_get_function): new
-	(cmd_lambd_get_function): refactored
+	(cmd_lambda_get_function): refactored
 	* share/Makefile.mk
 	- make sure lambda.env exists
 	- add sns to trigger type test

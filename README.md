@@ -5,6 +5,7 @@
 * [DESCRIPTION](#description)
 * [COMMANDS](#commands)
   * [install](#install)
+    * [Extra permissions](#extra-permissions)
   * [build-lambda](#build-lambda)
   * [teardown-lambda](#teardown-lambda)
   * [check](#check)
@@ -13,8 +14,9 @@
 * [OPTIONS](#options)
 * [CONFIGURATION](#configuration)
   * [Trigger types](#trigger-types)
-  * [lambda.yaml structure](#lambdayaml-structure)
+  * [lambda.yml structure](#lambdayml-structure)
   * [config.mk](#configmk)
+  * [lambda-mapping.yml](#lambda-mappingyml)
 * [WORKFLOW](#workflow)
   * [Phase 1 - Build the container image](#phase-1---build-the-container-image)
   * [Phase 2 - Provision function and event source](#phase-2---provision-function-and-event-source)
@@ -64,22 +66,22 @@ deployment toolchain for Perl Lambda container images
     # Tear it all down when finished
     alr-builder teardown
 
-    # Validate lambda.env (or lambda.yaml) against this Lambda's requirements
+    # Validate lambda.env (or lambda.yml) against this Lambda's requirements
     alr-builder check-env-file
 
-    # Migrate an existing lambda.env to lambda.yaml
+    # Migrate an existing lambda.env to lambda.yml
     alr-builder generate-yaml
 
 # DESCRIPTION
 
 `Amazon::Lambda::Runtime::Builder` is the companion deployment tool for
-[Amazon::Lambda::Runtime](https://metacpan.org/pod/Amazon%3A%3ALambda%3A%3ARuntime). It handles everything outside of the Perl
-runtime itself: scaffolding a new project directory, verifying your build
-environment, and providing the `make`-based build/deploy pipeline that
-turns a handler distribution into a deployed Lambda function wired to the
-one of the supported event sources
+[Amazon::Lambda::Runtime](https://metacpan.org/pod/Amazon%3A%3ALambda%3A%3ARuntime). It provides the tooling around the Perl
+runtime itself: scaffolding a project, generating and validating
+configuration, verifying the build environment, building and pushing
+container images, provisioning the Lambda function and trigger
+infrastructure, and tearing the deployment down again.
 
-Five trigger types are supported - `s3-sqs`, `s3-direct`,
+Six trigger types are supported - `sqs`, `s3-sqs`, `s3-direct`,
 `eventbridge`, `sns`, and `alb` - selected with a single
 `TRIGGER_TYPE` value and provisioned by a single command,
 `alr-builder build`. See ["CONFIGURATION"](#configuration) and ["WORKFLOW"](#workflow).
@@ -97,13 +99,13 @@ as `build`.
 - **teardown-lambda** - tears the deployment down (same progress and
 logging). Abbreviate as `teardown`.
 - **check** - verifies that required system tools are present on
-your `PATH` and, if the optional IAM modules are installed, confirms
-that your AWS credentials have sufficient permissions to build and deploy.
-- **check-env-file** - validates `lambda.env` (or `lambda.yaml`, if
+your `PATH` and confirms that your AWS credentials have sufficient
+permissions to build and deploy.
+- **check-env-file** - validates `lambda.env` (or `lambda.yml`, if
 present) against this Lambda's configuration requirements, reporting
 missing required values, customized values, and values using defaults.
 - **generate-yaml** - migrates an existing, hand-written `lambda.env`
-to a minimal `lambda.yaml`, the starting point for the generate-on-demand
+to a minimal `lambda.yml`, the starting point for the generate-on-demand
 workflow described in ["CONFIGURATION"](#configuration).
 
 A second, internal CLI - `alr-helper` - wraps the AWS API calls the
@@ -122,51 +124,78 @@ code-only update - call the corresponding `make` target directly; see
 
 ## install
 
-    alr-builder install [--install-dir DIR] [--force]
+    alr-builder [--install-dir DIR] [--force] install \
+      project-name [trigger-type] [permission ...]
 
-Copies the project scaffold into the target directory (defaults to the
-current working directory), creating the directory if it does not exist.
-The set of installed files is driven by the distribution's
-`share/MANIFEST.json`:
+Creates a new Lambda project scaffold.
 
-- `LambdaHandler.pm` - handler template with stub implementations
-for SQS, SNS, S3, and EventBridge events, plus a streaming-response
-example for Function URL invocations. Edit it in place or replace it with
-your own handler module. Installed with `overwrite: never` - an existing
-copy is left untouched.
-- `policies` - AWS managed IAM policy ARNs to attach to the Lambda
-execution role. One ARN per line; lines beginning with `#` are comments.
-Installed with `overwrite: never`.
-- `Makefile.builder` - the build engine. A thin wrapper, safe to
-regenerate, that `include`s the framework's `Makefile.mk` from this
-distribution's share directory - this is where the real target recipes
-live. Installed with `overwrite: always` - safe to regenerate and safe
-to commit. Two ways to invoke it directly:
-    - **As-is** - `make -f Makefile.builder <target>`.
-    - **As your `Makefile`** - rename or symlink it: `mv
-    Makefile.builder Makefile`, then plain `make <target>` works.
-    Simplest if you don't already have a project `Makefile`.
-- `project.mk` - for projects that already have their own
-`Makefile`: `include project.mk` to pull in the same target names
-(`lambda-pipeline`, `update-function`, and so on) alongside whatever
-else your `Makefile` does. Each target it defines sub-makes into
-`Makefile.builder` by that literal filename, so **`Makefile.builder`
-must stay present in the project directory** even when you're driving
-everything through `project.mk` - it is not a replacement for
-`Makefile.builder`, just an alternate front door to it. If
-`project.mk` already exists, the ALRB integration block is appended
-between marker comments and a `project.mk.bak` backup is written; an
-already-integrated `project.mk` is left unchanged.
+`project-name` may be given as a short application name such as
+`MyApp`.  The builder normalizes that name into the Lambda handler
+distribution and module names.  For example:
 
-The Dockerfile, the trigger Makefiles (`sqs.mk`, `sns.mk`, `s3.mk`,
-`eventbridge.mk`, `alb.mk`, `streaming.mk`), and the platform/overlay/
-log-group fragments are **not** copied into the project - they are read
-from this distribution's share directory at build time. The `cpanfile`
-used to build the image is generated on demand from your distribution
-tarball's `META.json` (see ["WORKFLOW"](#workflow)).
+    MyApp
+      -> MyApp-Lambda-Handler
+      -> MyApp::Lambda::Handler
 
-Use `--force` to overwrite a file whose manifest policy would otherwise
-refuse to replace it.
+Unless `--install-dir` is supplied, the project is created in a
+directory named for the normalized project.
+
+The optional `trigger-type` selects the event source for the Lambda.
+Supported trigger types are:
+
+    alb
+    eventbridge
+    sns
+    s3-direct
+    sqs
+    s3-sqs
+
+If no trigger type is supplied, `eventbridge` is used.
+
+`install` creates an initial `lambda.yml` tailored to the selected
+trigger type. The generated file contains the trigger-specific settings
+needed for a working deployment and is intended to be usable as-is after
+reviewing the application-specific values.
+
+`region` is optional and is not included in the generated trigger
+templates. If omitted, `us-east-1` is used. To deploy elsewhere, add
+the desired region to `lambda.yml`:
+
+    region: us-west-2
+
+For example, executing:
+
+    alr-builder install MyApp s3-direct
+
+...will create an S3-triggered project with the default permissions associated
+with `s3-direct`.
+
+### Extra permissions
+
+A Lambda often needs access to AWS services unrelated to the service
+that triggers it. Additional AWS managed policies can be enabled when
+the project is installed by adding one or more permission specifications
+after the trigger type:
+
+    service:ro
+    service:full
+
+These permission specifications select AWS managed policies from the
+profiles shipped with the builder. For example:
+
+    alr-builder install MyApp s3-direct dynamodb:full
+
+Multiple managed service permissions may be supplied:
+
+    alr-builder install MyApp s3-direct dynamodb:full ssm:ro
+
+The available service categories and access levels come from the
+`policies.json` shipped with the builder. Not every service has both
+`ro` and `full` variants.
+
+For permissions that cannot be expressed using the supplied AWS managed
+policy profiles, custom inline IAM policies may also be provided. See
+["Inline custom policies"](#inline-custom-policies).
 
 ## build-lambda
 
@@ -177,7 +206,7 @@ Builds and provisions the Lambda for the configured `TRIGGER_TYPE` by
 running the framework's pipeline (`make -f Makefile.builder
 lambda-pipeline`). Run it from a configured project directory.  Before
 invoking the build pipeline, `alr-builder` ensures `lambda.env`
-reflects the current `lambda.yaml`, when that workflow is in use.
+reflects the current `lambda.yml`, when that workflow is in use.
 The build requires a configured function name and will abort if
 `FUNCTION_NAME` is unset.
 
@@ -201,10 +230,9 @@ Any trailing `VAR=value` arguments are passed through to `make`. Returns
     alr-builder teardown                       # abbreviation
 
 Tears the deployment down by running the `lambda-teardown` target, with
-the same progress rendering, timestamped logging, argument pass-through,
-and exit-status behavior as ["build-lambda"](#build-lambda). See ["WORKFLOW"](#workflow) (Phase 3)
-for exactly what is and isn't removed - notably, the SQS queue and the
-platform ECR repository are left in place by design. Abbreviate as
+the same live progress reporting and build log used by `build-lambda`.
+See ["Phase 3 - Teardown"](#phase-3---teardown) for exactly what is and isn't removed. The
+platform ECR repository is left in place by design. Abbreviate as
 `alr-builder teardown`.
 
 ## check
@@ -218,11 +246,11 @@ things:
 `PATH`. `curl` is checked as an optional tool. The tool list comes from
 `MANIFEST.json`. Missing required tools are reported as errors.
 
-**IAM permissions** - if [Amazon::API::IAM](https://metacpan.org/pod/Amazon%3A%3AAPI%3A%3AIAM), [Amazon::API::STS](https://metacpan.org/pod/Amazon%3A%3AAPI%3A%3ASTS), and
-[Amazon::Credentials](https://metacpan.org/pod/Amazon%3A%3ACredentials) are installed, calls `SimulatePrincipalPolicy`
-using your current credentials to confirm your IAM identity has the
-permissions required to build and deploy. See ["REQUIRED IAM PERMISSIONS"](#required-iam-permissions)
-for the full list.
+**IAM permissions** - calls `SimulatePrincipalPolicy` using your
+current credentials to confirm your IAM identity has the baseline
+permissions required to build and deploy. See ["REQUIRED IAM
+PERMISSIONS"](#required-iam-permissions) for the full list, including additional permissions
+required by some features and teardown operations.
 
 If the IAM modules are not installed, tool checks still run but permission
 checking is skipped with a warning.
@@ -256,14 +284,14 @@ Exits non-zero if any required values are missing.
 
     alr-builder generate-yaml
 
-Migrates an existing `lambda.env` to `lambda.yaml`. Requires
-`lambda.env` to exist and `lambda.yaml` to not already exist - this is a
-one-time migration step, not something to re-run once `lambda.yaml` is
+Migrates an existing `lambda.env` to `lambda.yml`. Requires
+`lambda.env` to exist and `lambda.yml` to not already exist - this is a
+one-time migration step, not something to re-run once `lambda.yml` is
 your source of truth (see ["CONFIGURATION"](#configuration)).
 
 Performs the same validation as `check-env-file` first; if any required
-values are missing, no `lambda.yaml` is written and the missing fields
-are reported instead. Otherwise, writes a minimal `lambda.yaml`
+values are missing, no `lambda.yml` is written and the missing fields
+are reported instead. Otherwise, writes a minimal `lambda.yml`
 containing only values that differ from their defaults (plus any field
 with no default) - fields matching their default are omitted, since
 `Makefile.mk` applies the same defaults via `lambda-mapping.yml`.
@@ -307,21 +335,21 @@ with no default) - fields matching their default are omitted, since
 The build pipeline ultimately consumes `lambda.env`, a flat
 `KEY = value` file read by `Makefile.mk`.  Project configuration can
 either be maintained directly in that file or expressed in
-`lambda.yaml`, from which `alr-builder` generates `lambda.env`.
+`lambda.yml`, from which `alr-builder` generates `lambda.env`.
 
 - **Hand-written** - edit `lambda.env` directly. This is the
 original, and still fully supported, workflow. Run `alr-builder
 check-env-file` to verify it against `lambda-mapping.yml`'s requirements.
-- **Generated from lambda.yaml** - write a `lambda.yaml` describing
+- **Generated from lambda.yml** - write a `lambda.yml` describing
 only the values that matter for your Lambda; everything else comes from
 `lambda-mapping.yml`'s defaults. `alr-builder` regenerates `lambda.env`
-from `lambda.yaml` automatically whenever `lambda.yaml` is newer than
+from `lambda.yml` automatically whenever `lambda.yml` is newer than
 `lambda.env`, or when `lambda-mapping.yml`'s mapping version has changed
 since `lambda.env` was last generated. A generated `lambda.env` begins
 with a header noting it is generated; hand edits to it are overwritten
-the next time `lambda.yaml` changes.
+the next time `lambda.yml` changes.
 
-To move an existing `lambda.env` to the `lambda.yaml` workflow, run
+To move an existing `lambda.env` to the `lambda.yml` workflow, run
 `alr-builder generate-yaml` once.
 
 ## Trigger types
@@ -329,6 +357,9 @@ To move an existing `lambda.env` to the `lambda.yaml` workflow, run
 `trigger.type` (`TRIGGER_TYPE`) selects the event source and the
 pipeline that provisions it:
 
+- **sqs** - application messages delivered directly to an SQS queue, with
+a dead-letter queue and configurable reserved concurrency. No S3 bucket
+or S3 queue policy is required.
 - **s3-sqs** - S3 object events delivered through an SQS queue (with
 a dead-letter queue and configurable reserved concurrency). The recommended
 pattern for serialized, at-least-once processing.
@@ -345,7 +376,7 @@ A Function URL with streaming responses is also available for any function
 (see `lambda-function-url` and `test-streaming` in ["MAKEFILE TARGETS"](#makefile-targets));
 it is independent of `TRIGGER_TYPE`.
 
-## lambda.yaml structure
+## lambda.yml structure
 
 Fields common to every trigger type:
 
@@ -364,9 +395,15 @@ Fields common to every trigger type:
     platform_image: ...    # optional platform layer image (PLATFORM_IMAGE)
     overlay: ...           # optional overlay image name (OVERLAY)
     trigger:
-      type: ...            # one of s3-sqs, s3-direct, eventbridge, sns, alb - required
+      type: ...            # one of sqs, s3-sqs, s3-direct, eventbridge, sns, alb - required
 
 Trigger-specific `trigger:` keys, by `type`:
+
+    # sqs (uses the same queue fields as s3-sqs)
+    trigger:
+      type: sqs
+      queue:
+        name: my-work-queue
 
     # s3-sqs
     trigger:
@@ -420,11 +457,11 @@ how `role.profile` is applied.
 
 ## config.mk
 
-`lambda.env`/`lambda.yaml` hold per-Lambda configuration - the values
+`lambda.env`/`lambda.yml` hold per-Lambda configuration - the values
 that describe _this_ function. Tool-level settings that apply across
 every project on a given machine or in a given shell - which AWS profile
 or account to use, a DarkPAN resolver, and so on - don't belong there,
-since `lambda.env` may be regenerated from `lambda.yaml` at any time.
+since `lambda.env` may be regenerated from `lambda.yml` at any time.
 
 `config.mk` is an optional `make` fragment, read via `-include
 config.mk` at the very top of `Makefile.mk`, before `lambda.env` is
@@ -442,6 +479,19 @@ Because it loads first, anything set here is a default that `lambda.env`
 and the environment can still override (`Makefile.mk` uses `?=` for the
 values it reads). Keep it out of version control if it holds
 machine-specific or credential-adjacent values - add it to `.gitignore`.
+
+## lambda-mapping.yml
+
+`lambda-mapping.yml` is an internal mapping used by the builder to
+translate between the structured `lambda.yml` configuration and the
+flat variables consumed by `Makefile.mk`.
+
+It defines the environment variable associated with each YAML field,
+its default value, whether it is required, and the trigger types to
+which it applies. The same mapping is used by `check-env-file`,
+automatic `lambda.env` generation, and `generate-yaml`.
+
+**Projects normally should not modify this file.**
 
 # WORKFLOW
 
@@ -462,7 +512,7 @@ your trigger type (or replace either with your own), and add their
 dependencies to your distribution's `cpanfile`/`META.json` as you
 introduce them.
 4. **Configure the Lambda** - `alr-builder install` already wrote a
-`lambda.yaml` with `image.handler` and `trigger.type` set from the
+`lambda.yml` with `image.handler` and `trigger.type` set from the
 `app-name`/`trigger-type` you gave it. Fill in any trigger-specific
 required values it doesn't have a default for (e.g. `trigger.bucket` for
 `s3-sqs`/`s3-direct`, `trigger.topic_name` for `sns`,
@@ -571,8 +621,9 @@ creates the IAM role and attaches policies, creates the function, applies
 memory/timeout and the log-group retention policy, and wires the trigger;
 3. builds and applies the `overlay` image last if `OVERLAY` is set.
 
-Every step is idempotent and tracked by sentinel files under
-`.cache/$(FUNCTION_NAME)`, so re-running skips work that is already done.
+The build pipeline is designed to be idempotent. Build state is
+tracked by sentinel files under `.cache/$(FUNCTION_NAME)`, so
+re-running skips work that is already done.
 
 To deploy a code change:
 
@@ -586,12 +637,16 @@ rebuilds and re-applies the overlay.
 
     alr-builder teardown
 
-Runs the `make lambda-teardown` target, which dispatches on
-`TRIGGER_TYPE` to the matching teardown, removes the overlay (if
-`OVERLAY` is set), and deletes the CloudWatch log group. Shared
-resources are treated conservatively: an SNS topic is **not**
-deleted by default (it may have other subscribers), and the platform ECR
-repository must be removed manually (see `platform-teardown`).
+Runs the `make lambda-teardown` target, which removes the local handler
+Docker images, dispatches on `TRIGGER_TYPE` to the matching teardown,
+removes the handler ECR repository, removes the overlay (if `OVERLAY` is
+set), and deletes the CloudWatch log group.
+
+Shared resources are treated conservatively. An SNS topic is **not**
+deleted by default because it may have other subscribers, and an S3 bucket
+is retained because it may contain application data. The platform ECR
+repository has a separate lifecycle and is not removed by the normal
+Lambda teardown.
 
 ## The policies files
 
@@ -624,7 +679,7 @@ Two mechanisms control the Lambda execution role's permissions:
     or `make update-managed-policies` / `make update-inline-policies`
     individually.
 
-    **Example `custom-policies.js` File**
+    **Example `custom-policies.json` File**
 
         {
           "Version": "2012-10-17",
@@ -663,7 +718,7 @@ types.
 
 - `TRIGGER_TYPE`
 
-    Event source pattern: `s3-sqs`, `s3-direct`, `eventbridge`, `sns`, or
+    Event source pattern: `sqs`, `s3-sqs`, `s3-direct`, `eventbridge`, `sns`, or
     `alb`. Required for `lambda-pipeline`/`lambda-teardown`.
 
 - `REPO_NAME`
@@ -798,7 +853,7 @@ types.
     (if applicable), handler image, ECR push, IAM role and policies, function,
     memory/timeout, log-group retention, the event-source wiring, and the
     overlay (if `OVERLAY` is set). This is the target to run - and to re-run
-    after editing `lambda.yaml`/`lambda.env`.
+    after editing `lambda.yml`/`lambda.env`.
 
 - `lambda-teardown`
 
@@ -891,8 +946,9 @@ teardown. `lambda-pipeline` dispatches to the right one based on
 
     Build and push the platform layer image from `Dockerfile.platform`, then
     invalidate the handler-image sentinels so the next build picks it up.
-    Teardown clears the sentinels; the ECR repository must be deleted
-    manually.
+    Platform teardown clears its local sentinels but deliberately retains the
+    platform ECR repository and image; remove that repository manually when it
+    is no longer needed.
 
 - `overlay` / `overlay-teardown`
 

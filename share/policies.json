@@ -1,98 +1,106 @@
 {
-    "defaults" : {
-        "s3-direct" :  { "s3" : "ro" },
-        "s3-sqs" :  { "s3" : "ro", "sqs":"ro" }
+    "defaults": {
+        "s3-direct": {
+            "s3": "ro"
+        },
+        "s3-sqs": {
+            "s3": "ro",
+            "sqs": "ro"
+        }
     },
-    "trigger_type_map" : {
-        "alb"         : [],
-        "eventbridge" : [],
-        "sns"         : [],
-        "s3-direct"   : [],
-        "s3-sqs"      : ["s3-sqs"]
+    "trigger_type_map": {
+        "alb": [],
+        "eventbridge": [],
+        "sns": [],
+        "s3-direct": [],
+        "sqs": ["s3-sqs"],
+        "s3-sqs": [
+            "s3-sqs"
+        ]
     },
-    "policies" : {
-        "execution" : {
-            "basic" : [
-                "service-role/AWSLambdaBasicExecutionRole",
+    "policies": {
+        "execution": {
+            "basic": [
+                "policy/service-role/AWSLambdaBasicExecutionRole",
                 "Basic Lambda execution (CloudWatch logging) - required"
             ],
-            "s3-sqs" : [
-                "service-role/AWSLambdaSQSQueueExecutionRole",
+            "s3-sqs": [
+                "policy/service-role/AWSLambdaSQSQueueExecutionRole",
                 "Allow Lambda to read SQS queues"
             ]
         },
-        "dynamodb" : {
-            "full" : [
+        "dynamodb": {
+            "full": [
                 "policy/AmazonDynamoDBFullAccess",
                 "DynamoDB Full Access"
             ],
-            "ro" : [
+            "ro": [
                 "policy/AmazonDynamoDBReadOnlyAccess",
                 "DynamoDB Read Only Access"
             ]
         },
-        "sns" : {
-            "ro" : [
+        "sns": {
+            "ro": [
                 "policy/AmazonSNSReadOnlyAccess",
                 "SNS Read Only Access"
             ],
-            "full" : [
+            "full": [
                 "policy/AmazonSNSFullAccess",
                 "SNS Full Access"
             ]
         },
-        "kinesis" : {
-            "full" : [
+        "kinesis": {
+            "full": [
                 "policy/AmazonKinesisFullAccess",
                 "Kinesis Full Access"
             ],
-            "ro" : [
+            "ro": [
                 "policy/AmazonKinesisReadOnlyAccess",
                 "Kinesis Read Only Access"
             ]
         },
-        "sqs" : {
-            "ro" : [
+        "sqs": {
+            "ro": [
                 "policy/AmazonSQSReadOnlyAccess",
                 "SQS Read Only Access"
             ],
-            "full" : [
+            "full": [
                 "policy/AmazonSQSFullAccess",
                 "SQS Full Access"
             ]
         },
-        "s3" : {
-            "ro" : [
+        "s3": {
+            "ro": [
                 "policy/AmazonS3ReadOnlyAccess",
                 "S3 Read Only Access"
             ],
-            "full" : [
+            "full": [
                 "policy/AmazonS3FullAccess",
                 "S3 Full Access"
             ]
         },
-        "ssm" : {
-            "full" : [
-                "policy/AmazonSSMReadWrite",
+        "ssm": {
+            "full": [
+                "policy/AmazonSSMFullAccess",
                 "Systems Manager Full Access"
             ],
-            "ro" : [
+            "ro": [
                 "policy/AmazonSSMReadOnlyAccess",
                 "Systems Manager Read only Access"
             ]
         },
-        "secrets-manager" : {
-            "full" : [
+        "secrets-manager": {
+            "full": [
                 "policy/SecretsManagerReadWrite",
                 "Secrets Manager Full Access - create a custom-policies.json for finer grained access"
             ]
         },
-        "ecr" : {
-            "ro" : [
+        "ecr": {
+            "ro": [
                 "policy/AmazonECRReadOnlyAccess",
                 "ECR Read Only Access"
             ],
-            "full" : [
+            "full": [
                 "policy/AmazonECRFullAccess",
                 "ECR Full Access"
             ]

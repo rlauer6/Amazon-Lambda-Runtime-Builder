@@ -93,3 +93,6 @@ log-group:
 
 log-group-teardown:
 	$(MAKE) -f $(ALR_BUILDER) log-group-teardown
+
+docker-image-teardown:
+	$(MAKE) -f $(ALR_BUILDER) docker-image-teardown

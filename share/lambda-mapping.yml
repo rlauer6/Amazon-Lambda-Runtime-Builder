@@ -1,16 +1,32 @@
-version: 1.4
+version: 1.6
 
 # trigger.type values this version of lambda-mapping.yml understands.
 # generate-yaml/init() validate lambda.yaml's trigger.type against this
 # list and error clearly if it names a pattern not yet supported.
 trigger_types:
   - s3-sqs
+  - sqs
   - s3-direct
   - eventbridge
   - sns
   - alb
 
 mapping:
+  - yaml: role.profile
+    env: ROLE_PROFILE
+
+  - yaml: policies.managed_file
+    env: POLICIES_FILE
+    default: policies
+
+  - yaml: policies.custom_file
+    env:  CUSTOM_POLICIES_FILE
+    default: custom-policies.json
+
+  - yaml: region
+    env: REGION
+    default: us-east-1
+
   - yaml: lambda.name
     env: FUNCTION_NAME
     default: lambda-handler
@@ -78,41 +94,48 @@ mapping:
     default: lambda-runtime
     applies_to:
       - s3-sqs
+      - sqs
 
   - yaml: trigger.queue.batch_size
     env: BATCH_SIZE
     default: 1
     applies_to:
       - s3-sqs
+      - sqs
 
   - yaml: trigger.queue.visibility_timeout
     env: VISIBILITY_TIMEOUT
     default: 360
     applies_to:
       - s3-sqs
+      - sqs
 
   - yaml: trigger.queue.retention
     env: RETENTION
     default: 86400
     applies_to:
       - s3-sqs
+      - sqs
 
   - yaml: trigger.queue.receive_count
     env: RECEIVE_COUNT
     default: 3
     applies_to:
       - s3-sqs
+      - sqs
 
   - yaml: trigger.queue.dlq.name
     env: DLQ_NAME
     applies_to:
       - s3-sqs
+      - sqs
 
   - yaml: trigger.queue.dlq.retention
     env: DLQ_RETENTION
     default: 1209600
     applies_to: 
       - s3-sqs
+      - sqs
 
   - yaml: trigger.queue.partial_batch_response
     env: PARTIAL_BATCH_RESPONSE
@@ -120,6 +143,7 @@ mapping:
     omit_if_false: true
     applies_to:
       - s3-sqs
+      - sqs
 
   - yaml: trigger.schedule
     env: SCHEDULE_EXPRESSION
@@ -153,6 +177,6 @@ mapping:
 
   - yaml: trigger.priority
     env: RULE_PRIORITY
-    default: 10
+    default: 999
     applies_to:
       - alb

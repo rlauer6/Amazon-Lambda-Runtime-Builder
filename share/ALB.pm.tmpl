@@ -1,4 +1,4 @@
-package @app_name@::Lambda::Event::ALB;
+package @module_name@::Event::ALB;
 
 use strict;
 use warnings;
@@ -10,7 +10,7 @@ use JSON qw(encode_json decode_json);
 
 use parent qw(Amazon::Lambda::Runtime::Event::ALB);
 
-our $VERSION = '0.01';
+our $VERSION = '@PACKAGE_VERSION@';
 
 our %DISPATCH = ( '/health' => { GET => \&_api_health, }, );
 

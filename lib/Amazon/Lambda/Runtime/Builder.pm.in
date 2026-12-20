@@ -4,7 +4,6 @@ use strict;
 use warnings;
 
 use Carp;
-use Carp::Always;
 use Cwd qw(getcwd);
 use CLI::Simple::Constants qw(:booleans :chars);
 use CLI::Simple::Utils qw(choose slurp slurp_json);
@@ -13,6 +12,7 @@ use File::ShareDir qw(dist_dir);
 use File::Basename qw(basename);
 use File::Path qw(make_path);
 use English qw(-no_match_vars);
+use JSON;
 use List::Util qw(max none pairs);
 use POSIX qw(strftime);
 use Time::HiRes;
@@ -134,7 +134,431 @@ sub cmd_build_lambda {
 ########################################################################
   my ($self) = @_;
 
+  local $ENV{CREATE_BUCKET} = 'true'
+    if $self->get_create_bucket;
+
   return $self->_run_pipeline( 'lambda-pipeline', $self->get_args );
+}
+
+########################################################################
+sub cmd_show_deployment {
+########################################################################
+  my ($self) = @_;
+
+  $self->_load_lambda_env;
+
+  my $deployment = $self->_get_deployment;
+
+  if ( $self->get_json ) {
+    print JSON->new->canonical->pretty->encode($deployment);
+    return $SUCCESS;
+  }
+
+  $self->_render_deployment($deployment);
+
+  return $SUCCESS;
+}
+
+########################################################################
+sub _get_deployment {
+########################################################################
+  my ($self) = @_;
+
+  my $function_name = $ENV{FUNCTION_NAME}
+    or die "ERROR: unable to determine function name\n";
+
+  my $trigger_type = $ENV{TRIGGER_TYPE}
+    or die "ERROR: unable to determine trigger type\n";
+
+  my $cache_dir = $ENV{CACHE_DIR} // sprintf '.cache/%s', $function_name;
+
+  my $deployment = $self->_get_common_deployment($cache_dir);
+
+  my %deployments = (
+    sqs         => \&_get_sqs_deployment,
+    's3-sqs'    => \&_get_s3_sqs_deployment,
+    's3-direct' => \&_get_s3_direct_deployment,
+  );
+
+  die "ERROR: show-deployment does not yet support trigger type $trigger_type\n"
+    if !$deployments{$trigger_type};
+
+  $deployment->{trigger} = $deployments{$trigger_type}->( $self, $cache_dir );
+
+  return $deployment;
+}
+
+########################################################################
+sub _load_from_cache {
+########################################################################
+  my ( $self, $cache_dir, $sentinels ) = @_;
+
+  my %results;
+
+  foreach my $p ( pairs @{$sentinels} ) {
+    my ( $file, $type ) = @{$p};
+    $results{$file} = choose {
+      return $self->_read_cache_json( $cache_dir, $file )
+        if $type eq 'json';
+
+      return $self->_read_cache( $cache_dir, $file );
+    };
+  }
+
+  return \%results;
+}
+
+########################################################################
+sub _get_common_deployment {
+########################################################################
+  my ( $self, $cache_dir ) = @_;
+
+  my @common_sentinels = qw(
+    lambda-configuration json
+    lambda-role json
+    lambda-managed-policies json
+    lambda-inline-policies json
+    log-group json
+    ecr-uri text
+    image-digest text
+  );
+
+  my $cache = $self->_load_from_cache( $cache_dir, \@common_sentinels );
+
+  my $concurrency;
+
+  if ( -e "$cache_dir/lambda-concurrency" ) {
+    $concurrency = $self->_read_cache_json( $cache_dir, 'lambda-concurrency', );
+  }
+
+  my $configuration = $cache->{'lambda-configuration'};
+  my $role          = $cache->{'lambda-role'};
+  my $log_group     = $cache->{'log-group'};
+
+  my $log = $log_group->{logGroups}->[0];
+
+  return {
+    application => {
+      region  => $ENV{REGION},
+      trigger => $ENV{TRIGGER_TYPE},
+    },
+
+    lambda => {
+      function_name => $configuration->{FunctionName},
+      function_arn  => $configuration->{FunctionArn},
+      state         => $configuration->{State},
+
+      image => {
+        uri    => $cache->{'ecr-uri'},
+        digest => $cache->{'image-digest'},
+      },
+
+      role => {
+        name => $role->{Role}->{RoleName},
+        arn  => $role->{Role}->{Arn},
+      },
+
+      configuration => {
+        memory_mb   => $configuration->{MemorySize},
+        timeout     => $configuration->{Timeout},
+        concurrency => $concurrency ? $concurrency->{ReservedConcurrentExecutions} : undef,
+      },
+
+      logs => {
+        group          => $log->{logGroupName},
+        arn            => $log->{logGroupArn},
+        retention_days => $log->{retentionInDays},
+      },
+
+      policies => {
+        managed => $cache->{'lambda-managed-policies'},
+        inline  => $cache->{'lambda-inline-policies'},
+      },
+    },
+  };
+}
+
+########################################################################
+sub _get_s3_sqs_deployment {
+########################################################################
+  my ( $self, $cache_dir ) = @_;
+
+  my $trigger = $self->_get_sqs_deployment($cache_dir);
+
+  my @sentinels = qw(
+    lambda-s3-sqs-trigger json
+    sqs-queue-policy json
+    lambda-sqs-permission json
+  );
+
+  my $cache        = $self->_load_from_cache( $cache_dir, \@sentinels );
+  my $notification = $cache->{'lambda-s3-sqs-trigger'}->[0];
+
+  $trigger->{type}         = 's3-sqs';
+  $trigger->{bucket}       = { name => $ENV{BUCKET_NAME} };
+  $trigger->{notification} = {
+    id        => $notification->{id},
+    events    => $notification->{events},
+    filters   => $notification->{filters},
+    queue_arn => $notification->{queue_arn},
+  };
+
+  $trigger->{queue}->{policy} = decode_json( $cache->{'sqs-queue-policy'}->{Attributes}->{Policy} );
+  $trigger->{permission} = decode_json( $cache->{'lambda-sqs-permission'}->{Policy} );
+
+  return $trigger;
+}
+
+########################################################################
+sub _get_sqs_deployment {
+########################################################################
+  my ( $self, $cache_dir ) = @_;
+
+  my @sqs_sentinels = qw(
+    sqs-queue json
+    sqs-dlq json
+    sqs-queue-redrive json
+    lambda-sqs-trigger json
+  );
+
+  my $cache = $self->_load_from_cache( $cache_dir, \@sqs_sentinels );
+
+  my $event_source = $cache->{'lambda-sqs-trigger'};
+
+  my $queue = $cache->{'sqs-queue'}->{Attributes};
+  my $dlq   = $cache->{'sqs-dlq'}->{Attributes};
+
+  my $redrive = decode_json( $cache->{'sqs-queue-redrive'}->{Attributes}->{RedrivePolicy} );
+
+  return {
+    type => 'sqs',
+
+    queue => {
+      name               => $ENV{QUEUE_NAME},
+      arn                => $queue->{QueueArn},
+      visibility_timeout => $queue->{VisibilityTimeout},
+      retention          => 0 + $queue->{MessageRetentionPeriod},
+    },
+
+    dlq => {
+      name               => $ENV{DLQ_NAME} // sprintf( '%s-dlq', $ENV{QUEUE_NAME} ),
+      arn                => $dlq->{QueueArn},
+      retention          => 0 + $dlq->{MessageRetentionPeriod},
+      visibility_timeout => $dlq->{VisibilityTimeout},
+    },
+
+    redrive => {
+      dead_letter_arn   => $redrive->{deadLetterTargetArn},
+      max_receive_count => $redrive->{maxReceiveCount},
+    },
+
+    event_source_mapping => {
+      uuid                    => $event_source->{UUID},
+      arn                     => $event_source->{EventSourceMappingArn},
+      event_source_arn        => $event_source->{EventSourceArn},
+      function_arn            => $event_source->{FunctionArn},
+      state                   => $event_source->{State},
+      batch_size              => $event_source->{BatchSize},
+      function_response_types => $event_source->{FunctionResponseTypes},
+    },
+  };
+
+}
+
+########################################################################
+sub _get_s3_direct_deployment {
+########################################################################
+  my ( $self, $cache_dir ) = @_;
+
+  my @s3_direct_sentinels = qw(
+    lambda-s3-trigger json
+    lambda-s3-permission json
+  );
+
+  my $cache = $self->_load_from_cache( $cache_dir, \@s3_direct_sentinels, );
+
+  my $notification = $cache->{'lambda-s3-trigger'}->[0];
+
+  my $permission = decode_json( $cache->{'lambda-s3-permission'}->{Policy} );
+
+  return {
+    type => 's3-direct',
+
+    bucket => { name => $ENV{BUCKET_NAME}, },
+
+    notification => {
+      id           => $notification->{id},
+      events       => $notification->{events},
+      filters      => $notification->{filters},
+      function_arn => $notification->{lambda_arn},
+    },
+
+    permission => $permission,
+  };
+}
+
+########################################################################
+sub _render_s3_direct_deployment {
+########################################################################
+  my ( $self, $trigger ) = @_;
+
+  my $notification = $trigger->{notification};
+
+  my $event = join q{, }, @{ $notification->{events} // [] };
+
+  my $prefix = q{-};
+
+  foreach my $filter ( @{ $notification->{filters} // [] } ) {
+    next if lc( $filter->{name} // q{} ) ne 'prefix';
+
+    $prefix = $filter->{value};
+    last;
+  }
+
+  printf "\nS3 -> Lambda\n";
+  printf "  Bucket:       %s\n", $trigger->{bucket}->{name};
+  printf "  Event:        %s\n", $event;
+  printf "  Prefix:       %s\n", $prefix;
+
+  return;
+}
+
+########################################################################
+sub _render_deployment {
+########################################################################
+  my ( $self, $deployment ) = @_;
+
+  my $application = $deployment->{application};
+  my $lambda      = $deployment->{lambda};
+  my $trigger     = $deployment->{trigger};
+
+  printf "Deployment\n";
+  printf "  Region:       %s\n", $application->{region};
+  printf "  Trigger:      %s\n", $application->{trigger};
+
+  printf "\nLambda\n";
+  printf "  Function:     %s\n",         $lambda->{function_name};
+  printf "  ARN:          %s\n",         $lambda->{function_arn};
+  printf "  State:        %s\n",         $lambda->{state};
+  printf "  Image:        %s@%s\n",      $lambda->{image}->{uri}, $lambda->{image}->{digest};
+  printf "  Role:         %s\n",         $lambda->{role}->{name};
+  printf "  Memory:       %d MB\n",      $lambda->{configuration}->{memory_mb};
+  printf "  Timeout:      %d seconds\n", $lambda->{configuration}->{timeout};
+
+  if ( $lambda->{configuration}->{concurrency} ) {
+    printf "  Concurrency:  %d\n", $lambda->{configuration}->{concurrency};
+  }
+  printf "\nLogging\n";
+  printf "  Log group:    %s\n", $lambda->{logs}->{group};
+  printf "  Retention:    %d %s\n", $lambda->{logs}->{retention_days}, $lambda->{logs}->{retention_days} == 1 ? 'day' : 'days';
+
+  my %deployments = (
+    sqs         => \&_render_sqs_deployment,
+    's3-sqs'    => \&_render_s3_sqs_deployment,
+    's3-direct' => \&_render_s3_direct_deployment,
+  );
+
+  die sprintf "ERROR: unsupported type %s\n", $trigger->{type}
+    if !$deployments{ $trigger->{type} };
+
+  $deployments{ $trigger->{type} }->( $self, $trigger );
+
+  return;
+}
+
+########################################################################
+sub _render_s3_sqs_deployment {
+########################################################################
+  my ( $self, $trigger ) = @_;
+
+  my $notification = $trigger->{notification};
+
+  my $event = join q{, }, @{ $notification->{events} // [] };
+
+  my $prefix = q{-};
+
+  foreach my $filter ( @{ $notification->{filters} // [] } ) {
+    next if lc( $filter->{name} // q{} ) ne 'prefix';
+
+    $prefix = $filter->{value};
+    last;
+  }
+
+  printf "\nS3 -> SQS\n";
+  printf "  Bucket:       %s\n", $trigger->{bucket}->{name};
+  printf "  Event:        %s\n", $event;
+  printf "  Prefix:       %s\n", $prefix;
+
+  return $self->_render_sqs_deployment($trigger);
+}
+
+########################################################################
+sub _render_sqs_deployment {
+########################################################################
+  my ( $self, $trigger ) = @_;
+
+  my $mapping = $trigger->{event_source_mapping};
+
+  if ( $trigger->{type} eq 'sqs' ) {
+    printf "\nSQS queue\n";
+  }
+
+  printf "  Queue:        %s\n", $trigger->{queue}->{name};
+  printf "  Queue ARN:    %s\n", $trigger->{queue}->{arn};
+
+  printf "\nSQS -> Lambda\n";
+  printf "  State:        %s\n", $mapping->{state};
+  printf "  Batch size:   %d\n", $mapping->{batch_size};
+
+  if ( @{ $mapping->{function_response_types} // [] } ) {
+    printf "  Response:     %s\n", join q{, }, @{ $mapping->{function_response_types} };
+  }
+
+  printf "\nDead letter queue\n";
+  printf "  Queue:        %s\n", $trigger->{dlq}->{name};
+  printf "  ARN:          %s\n", $trigger->{dlq}->{arn};
+
+  my $retention = $trigger->{dlq}->{retention};
+
+  if ( defined $retention ) {
+    my $days = $retention / 86_400;
+
+    printf "  Retention:    %g %s\n", $days, $days == 1 ? 'day' : 'days';
+  }
+
+  printf "  Max receives: %s\n", $trigger->{redrive}->{max_receive_count};
+
+  return;
+}
+
+########################################################################
+sub _read_cache {
+########################################################################
+  my ( $self, $cache_dir, $file ) = @_;
+
+  croak "ERROR: deployment cache is incomplete: missing $cache_dir/$file\n"
+    if !-e "$cache_dir/$file";
+
+  my $value = slurp("$cache_dir/$file");
+  chomp $value;
+
+  return $value;
+}
+
+########################################################################
+sub _read_cache_json {
+########################################################################
+  my ( $self, $cache_dir, $file ) = @_;
+
+  croak "ERROR: deployment cache is incomplete: missing $cache_dir/$file\n"
+    if !-e "$cache_dir/$file";
+
+  my $obj = eval { return slurp_json("$cache_dir/$file"); };
+
+  croak "ERROR: could load $cache_dir/$file\n$EVAL_ERROR"
+    if !$obj || $EVAL_ERROR;
+
+  return $obj;
 }
 
 ########################################################################
@@ -420,6 +844,21 @@ sub _elapsed_ms {
 }
 
 ########################################################################
+sub confirm {
+########################################################################
+  my ( $self, $prompt ) = @_;
+
+  print "$prompt [y/N] ";
+
+  my $answer = <STDIN>;
+  return 0 if !defined $answer;
+
+  chomp $answer;
+
+  return $answer =~ /\Ay(?:es)?\z/i ? 1 : 0;
+}
+
+########################################################################
 sub main {
 ########################################################################
 
@@ -430,16 +869,24 @@ sub main {
     'check-env-file'  => \&cmd_check,
     'generate-yaml'   => \&cmd_generate_yaml,
     'install'         => \&cmd_install,
+    'show-deployment' => \&cmd_show_deployment,
     'default'         => \&cmd_install,
   );
 
   my @option_specs = qw(
     help|h
+    bucket-name|b=s
+    cache!
     color!
     config-file|c=s
+    create-bucket
     install-dir|i=s
+    json!
     log-level|l=s
     profile|p=s
+    alb-path|=s
+    queue-name|q=s
+    topic-name|t=s
     force|f
   );
 
@@ -486,22 +933,22 @@ deployment toolchain for Perl Lambda container images
   # Tear it all down when finished
   alr-builder teardown
 
-  # Validate lambda.env (or lambda.yaml) against this Lambda's requirements
+  # Validate lambda.env (or lambda.yml) against this Lambda's requirements
   alr-builder check-env-file
 
-  # Migrate an existing lambda.env to lambda.yaml
+  # Migrate an existing lambda.env to lambda.yml
   alr-builder generate-yaml
 
 =head1 DESCRIPTION
 
 C<Amazon::Lambda::Runtime::Builder> is the companion deployment tool for
-L<Amazon::Lambda::Runtime>. It handles everything outside of the Perl
-runtime itself: scaffolding a new project directory, verifying your build
-environment, and providing the C<make>-based build/deploy pipeline that
-turns a handler distribution into a deployed Lambda function wired to the
-one of the supported event sources
+L<Amazon::Lambda::Runtime>. It provides the tooling around the Perl
+runtime itself: scaffolding a project, generating and validating
+configuration, verifying the build environment, building and pushing
+container images, provisioning the Lambda function and trigger
+infrastructure, and tearing the deployment down again.
 
-Five trigger types are supported - C<s3-sqs>, C<s3-direct>,
+Six trigger types are supported - C<sqs>, C<s3-sqs>, C<s3-direct>,
 C<eventbridge>, C<sns>, and C<alb> - selected with a single
 C<TRIGGER_TYPE> value and provisioned by a single command,
 C<alr-builder build>. See L</CONFIGURATION> and L</WORKFLOW>.
@@ -524,15 +971,15 @@ as C<build>.
 logging). Abbreviate as C<teardown>.
 
 =item * B<check> - verifies that required system tools are present on
-your C<PATH> and, if the optional IAM modules are installed, confirms
-that your AWS credentials have sufficient permissions to build and deploy.
+your C<PATH> and confirms that your AWS credentials have sufficient
+permissions to build and deploy.
 
-=item * B<check-env-file> - validates C<lambda.env> (or C<lambda.yaml>, if
+=item * B<check-env-file> - validates C<lambda.env> (or C<lambda.yml>, if
 present) against this Lambda's configuration requirements, reporting
 missing required values, customized values, and values using defaults.
 
 =item * B<generate-yaml> - migrates an existing, hand-written C<lambda.env>
-to a minimal C<lambda.yaml>, the starting point for the generate-on-demand
+to a minimal C<lambda.yml>, the starting point for the generate-on-demand
 workflow described in L</CONFIGURATION>.
 
 =back
@@ -553,64 +1000,78 @@ L</MAKEFILE TARGETS>.
 
 =head2 install
 
-  alr-builder install [--install-dir DIR] [--force]
+  alr-builder [--install-dir DIR] [--force] install \
+    project-name [trigger-type] [permission ...]
 
-Copies the project scaffold into the target directory (defaults to the
-current working directory), creating the directory if it does not exist.
-The set of installed files is driven by the distribution's
-C<share/MANIFEST.json>:
+Creates a new Lambda project scaffold.
 
-=over 4
+C<project-name> may be given as a short application name such as
+C<MyApp>.  The builder normalizes that name into the Lambda handler
+distribution and module names.  For example:
 
-=item * C<LambdaHandler.pm> - handler template with stub implementations
-for SQS, SNS, S3, and EventBridge events, plus a streaming-response
-example for Function URL invocations. Edit it in place or replace it with
-your own handler module. Installed with C<overwrite: never> - an existing
-copy is left untouched.
+  MyApp
+    -> MyApp-Lambda-Handler
+    -> MyApp::Lambda::Handler
 
-=item * C<policies> - AWS managed IAM policy ARNs to attach to the Lambda
-execution role. One ARN per line; lines beginning with C<#> are comments.
-Installed with C<overwrite: never>.
+Unless C<--install-dir> is supplied, the project is created in a
+directory named for the normalized project.
 
-=item * C<Makefile.builder> - the build engine. A thin wrapper, safe to
-regenerate, that C<include>s the framework's C<Makefile.mk> from this
-distribution's share directory - this is where the real target recipes
-live. Installed with C<overwrite: always> - safe to regenerate and safe
-to commit. Two ways to invoke it directly:
+The optional C<trigger-type> selects the event source for the Lambda.
+Supported trigger types are:
 
-=over 4
+  alb
+  eventbridge
+  sns
+  s3-direct
+  sqs
+  s3-sqs
 
-=item * B<As-is> - C<make -f Makefile.builder E<lt>targetE<gt>>.
+If no trigger type is supplied, C<eventbridge> is used.
 
-=item * B<As your C<Makefile>> - rename or symlink it: C<mv
-Makefile.builder Makefile>, then plain C<make E<lt>targetE<gt>> works.
-Simplest if you don't already have a project C<Makefile>.
+C<install> creates an initial C<lambda.yml> tailored to the selected
+trigger type. The generated file contains the trigger-specific settings
+needed for a working deployment and is intended to be usable as-is after
+reviewing the application-specific values.
 
-=back
+C<region> is optional and is not included in the generated trigger
+templates. If omitted, C<us-east-1> is used. To deploy elsewhere, add
+the desired region to C<lambda.yml>:
 
-=item * C<project.mk> - for projects that already have their own
-C<Makefile>: C<include project.mk> to pull in the same target names
-(C<lambda-pipeline>, C<update-function>, and so on) alongside whatever
-else your C<Makefile> does. Each target it defines sub-makes into
-C<Makefile.builder> by that literal filename, so B<C<Makefile.builder>
-must stay present in the project directory> even when you're driving
-everything through C<project.mk> - it is not a replacement for
-C<Makefile.builder>, just an alternate front door to it. If
-C<project.mk> already exists, the ALRB integration block is appended
-between marker comments and a C<project.mk.bak> backup is written; an
-already-integrated C<project.mk> is left unchanged.
+  region: us-west-2
 
-=back
+For example, executing:
 
-The Dockerfile, the trigger Makefiles (C<sqs.mk>, C<sns.mk>, C<s3.mk>,
-C<eventbridge.mk>, C<alb.mk>, C<streaming.mk>), and the platform/overlay/
-log-group fragments are B<not> copied into the project - they are read
-from this distribution's share directory at build time. The C<cpanfile>
-used to build the image is generated on demand from your distribution
-tarball's C<META.json> (see L</WORKFLOW>).
+  alr-builder install MyApp s3-direct
 
-Use C<--force> to overwrite a file whose manifest policy would otherwise
-refuse to replace it.
+...will create an S3-triggered project with the default permissions associated
+with C<s3-direct>.
+
+=head3 Extra permissions
+
+A Lambda often needs access to AWS services unrelated to the service
+that triggers it. Additional AWS managed policies can be enabled when
+the project is installed by adding one or more permission specifications
+after the trigger type:
+
+  service:ro
+  service:full
+
+These permission specifications select AWS managed policies from the
+profiles shipped with the builder. For example:
+
+  alr-builder install MyApp s3-direct dynamodb:full
+
+Multiple managed service permissions may be supplied:
+
+  alr-builder install MyApp s3-direct dynamodb:full ssm:ro
+
+The available service categories and access levels come from the
+C<policies.json> shipped with the builder. Not every service has both
+C<ro> and C<full> variants.
+
+For permissions that cannot be expressed using the supplied AWS managed
+policy profiles, custom inline IAM policies may also be provided. See
+L</Inline custom policies>.
 
 =head2 build-lambda
 
@@ -621,7 +1082,7 @@ Builds and provisions the Lambda for the configured C<TRIGGER_TYPE> by
 running the framework's pipeline (C<make -f Makefile.builder
 lambda-pipeline>). Run it from a configured project directory.  Before
 invoking the build pipeline, C<alr-builder> ensures C<lambda.env>
-reflects the current C<lambda.yaml>, when that workflow is in use.
+reflects the current C<lambda.yml>, when that workflow is in use.
 The build requires a configured function name and will abort if
 C<FUNCTION_NAME> is unset.
 
@@ -651,10 +1112,9 @@ C<make>'s exit status. Abbreviate as C<alr-builder build>.
   alr-builder teardown                       # abbreviation
 
 Tears the deployment down by running the C<lambda-teardown> target, with
-the same progress rendering, timestamped logging, argument pass-through,
-and exit-status behavior as L</build-lambda>. See L</WORKFLOW> (Phase 3)
-for exactly what is and isn't removed - notably, the SQS queue and the
-platform ECR repository are left in place by design. Abbreviate as
+the same live progress reporting and build log used by C<build-lambda>.
+See L</Phase 3 - Teardown> for exactly what is and isn't removed. The
+platform ECR repository is left in place by design. Abbreviate as
 C<alr-builder teardown>.
 
 =head2 check
@@ -668,11 +1128,11 @@ B<Required system tools> - C<docker> and C<make> must be on your
 C<PATH>. C<curl> is checked as an optional tool. The tool list comes from
 C<MANIFEST.json>. Missing required tools are reported as errors.
 
-B<IAM permissions> - if L<Amazon::API::IAM>, L<Amazon::API::STS>, and
-L<Amazon::Credentials> are installed, calls C<SimulatePrincipalPolicy>
-using your current credentials to confirm your IAM identity has the
-permissions required to build and deploy. See L</REQUIRED IAM PERMISSIONS>
-for the full list.
+B<IAM permissions> - calls C<SimulatePrincipalPolicy> using your
+current credentials to confirm your IAM identity has the baseline
+permissions required to build and deploy. See L</REQUIRED IAM
+PERMISSIONS> for the full list, including additional permissions
+required by some features and teardown operations.
 
 If the IAM modules are not installed, tool checks still run but permission
 checking is skipped with a warning.
@@ -712,14 +1172,14 @@ Exits non-zero if any required values are missing.
 
   alr-builder generate-yaml
 
-Migrates an existing C<lambda.env> to C<lambda.yaml>. Requires
-C<lambda.env> to exist and C<lambda.yaml> to not already exist - this is a
-one-time migration step, not something to re-run once C<lambda.yaml> is
+Migrates an existing C<lambda.env> to C<lambda.yml>. Requires
+C<lambda.env> to exist and C<lambda.yml> to not already exist - this is a
+one-time migration step, not something to re-run once C<lambda.yml> is
 your source of truth (see L</CONFIGURATION>).
 
 Performs the same validation as C<check-env-file> first; if any required
-values are missing, no C<lambda.yaml> is written and the missing fields
-are reported instead. Otherwise, writes a minimal C<lambda.yaml>
+values are missing, no C<lambda.yml> is written and the missing fields
+are reported instead. Otherwise, writes a minimal C<lambda.yml>
 containing only values that differ from their defaults (plus any field
 with no default) - fields matching their default are omitted, since
 C<Makefile.mk> applies the same defaults via C<lambda-mapping.yml>.
@@ -767,7 +1227,7 @@ Display usage information.
 The build pipeline ultimately consumes C<lambda.env>, a flat
 C<KEY = value> file read by C<Makefile.mk>.  Project configuration can
 either be maintained directly in that file or expressed in
-C<lambda.yaml>, from which C<alr-builder> generates C<lambda.env>.
+C<lambda.yml>, from which C<alr-builder> generates C<lambda.env>.
 
 =over 4
 
@@ -775,18 +1235,18 @@ C<lambda.yaml>, from which C<alr-builder> generates C<lambda.env>.
 original, and still fully supported, workflow. Run C<alr-builder
 check-env-file> to verify it against C<lambda-mapping.yml>'s requirements.
 
-=item * B<Generated from lambda.yaml> - write a C<lambda.yaml> describing
+=item * B<Generated from lambda.yml> - write a C<lambda.yml> describing
 only the values that matter for your Lambda; everything else comes from
 C<lambda-mapping.yml>'s defaults. C<alr-builder> regenerates C<lambda.env>
-from C<lambda.yaml> automatically whenever C<lambda.yaml> is newer than
+from C<lambda.yml> automatically whenever C<lambda.yml> is newer than
 C<lambda.env>, or when C<lambda-mapping.yml>'s mapping version has changed
 since C<lambda.env> was last generated. A generated C<lambda.env> begins
 with a header noting it is generated; hand edits to it are overwritten
-the next time C<lambda.yaml> changes.
+the next time C<lambda.yml> changes.
 
 =back
 
-To move an existing C<lambda.env> to the C<lambda.yaml> workflow, run
+To move an existing C<lambda.env> to the C<lambda.yml> workflow, run
 C<alr-builder generate-yaml> once.
 
 =head2 Trigger types
@@ -795,6 +1255,10 @@ C<trigger.type> (C<TRIGGER_TYPE>) selects the event source and the
 pipeline that provisions it:
 
 =over 4
+
+=item * B<sqs> - application messages delivered directly to an SQS queue, with
+a dead-letter queue and configurable reserved concurrency. No S3 bucket
+or S3 queue policy is required.
 
 =item * B<s3-sqs> - S3 object events delivered through an SQS queue (with
 a dead-letter queue and configurable reserved concurrency). The recommended
@@ -818,7 +1282,7 @@ A Function URL with streaming responses is also available for any function
 (see C<lambda-function-url> and C<test-streaming> in L</MAKEFILE TARGETS>);
 it is independent of C<TRIGGER_TYPE>.
 
-=head2 lambda.yaml structure
+=head2 lambda.yml structure
 
 Fields common to every trigger type:
 
@@ -837,9 +1301,15 @@ Fields common to every trigger type:
   platform_image: ...    # optional platform layer image (PLATFORM_IMAGE)
   overlay: ...           # optional overlay image name (OVERLAY)
   trigger:
-    type: ...            # one of s3-sqs, s3-direct, eventbridge, sns, alb - required
+    type: ...            # one of sqs, s3-sqs, s3-direct, eventbridge, sns, alb - required
 
 Trigger-specific C<trigger:> keys, by C<type>:
+
+  # sqs (uses the same queue fields as s3-sqs)
+  trigger:
+    type: sqs
+    queue:
+      name: my-work-queue
 
   # s3-sqs
   trigger:
@@ -893,11 +1363,11 @@ how C<role.profile> is applied.
 
 =head2 config.mk
 
-C<lambda.env>/C<lambda.yaml> hold per-Lambda configuration - the values
+C<lambda.env>/C<lambda.yml> hold per-Lambda configuration - the values
 that describe I<this> function. Tool-level settings that apply across
 every project on a given machine or in a given shell - which AWS profile
 or account to use, a DarkPAN resolver, and so on - don't belong there,
-since C<lambda.env> may be regenerated from C<lambda.yaml> at any time.
+since C<lambda.env> may be regenerated from C<lambda.yml> at any time.
 
 C<config.mk> is an optional C<make> fragment, read via C<-include
 config.mk> at the very top of C<Makefile.mk>, before C<lambda.env> is
@@ -915,6 +1385,19 @@ Because it loads first, anything set here is a default that C<lambda.env>
 and the environment can still override (C<Makefile.mk> uses C<?=> for the
 values it reads). Keep it out of version control if it holds
 machine-specific or credential-adjacent values - add it to C<.gitignore>.
+
+=head2 lambda-mapping.yml
+
+C<lambda-mapping.yml> is an internal mapping used by the builder to
+translate between the structured C<lambda.yml> configuration and the
+flat variables consumed by C<Makefile.mk>.
+
+It defines the environment variable associated with each YAML field,
+its default value, whether it is required, and the trigger types to
+which it applies. The same mapping is used by C<check-env-file>,
+automatic C<lambda.env> generation, and C<generate-yaml>.
+
+B<Projects normally should not modify this file.>
 
 =head1 WORKFLOW
 
@@ -946,7 +1429,7 @@ introduce them.
 =item 4.
 
 B<Configure the Lambda> - C<alr-builder install> already wrote a
-C<lambda.yaml> with C<image.handler> and C<trigger.type> set from the
+C<lambda.yml> with C<image.handler> and C<trigger.type> set from the
 C<app-name>/C<trigger-type> you gave it. Fill in any trigger-specific
 required values it doesn't have a default for (e.g. C<trigger.bucket> for
 C<s3-sqs>/C<s3-direct>, C<trigger.topic_name> for C<sns>,
@@ -1086,8 +1569,9 @@ builds and applies the C<overlay> image last if C<OVERLAY> is set.
 
 =back
 
-Every step is idempotent and tracked by sentinel files under
-C<.cache/$(FUNCTION_NAME)>, so re-running skips work that is already done.
+The build pipeline is designed to be idempotent. Build state is
+tracked by sentinel files under C<.cache/$(FUNCTION_NAME)>, so
+re-running skips work that is already done.
 
 To deploy a code change:
 
@@ -1101,12 +1585,16 @@ rebuilds and re-applies the overlay.
 
   alr-builder teardown
 
-Runs the C<make lambda-teardown> target, which dispatches on
-C<TRIGGER_TYPE> to the matching teardown, removes the overlay (if
-C<OVERLAY> is set), and deletes the CloudWatch log group. Shared
-resources are treated conservatively: an SNS topic is B<not>
-deleted by default (it may have other subscribers), and the platform ECR
-repository must be removed manually (see C<platform-teardown>).
+Runs the C<make lambda-teardown> target, which removes the local handler
+Docker images, dispatches on C<TRIGGER_TYPE> to the matching teardown,
+removes the handler ECR repository, removes the overlay (if C<OVERLAY> is
+set), and deletes the CloudWatch log group.
+
+Shared resources are treated conservatively. An SNS topic is B<not>
+deleted by default because it may have other subscribers, and an S3 bucket
+is retained because it may contain application data. The platform ECR
+repository has a separate lifecycle and is not removed by the normal
+Lambda teardown.
 
 =head2 The policies files
 
@@ -1141,7 +1629,7 @@ Apply changes at any time with C<make update-policies> (managed + inline),
 or C<make update-managed-policies> / C<make update-inline-policies>
 individually.
 
-B<Example F<custom-policies.js> File>
+B<Example F<custom-policies.json> File>
 
  {
    "Version": "2012-10-17",
@@ -1184,7 +1672,7 @@ Required - the build errors if unset.
 
 =item C<TRIGGER_TYPE>
 
-Event source pattern: C<s3-sqs>, C<s3-direct>, C<eventbridge>, C<sns>, or
+Event source pattern: C<sqs>, C<s3-sqs>, C<s3-direct>, C<eventbridge>, C<sns>, or
 C<alb>. Required for C<lambda-pipeline>/C<lambda-teardown>.
 
 =item C<REPO_NAME>
@@ -1339,7 +1827,7 @@ Provision everything for the configured C<TRIGGER_TYPE>: platform image
 (if applicable), handler image, ECR push, IAM role and policies, function,
 memory/timeout, log-group retention, the event-source wiring, and the
 overlay (if C<OVERLAY> is set). This is the target to run - and to re-run
-after editing C<lambda.yaml>/C<lambda.env>.
+after editing C<lambda.yml>/C<lambda.env>.
 
 =item C<lambda-teardown>
 
@@ -1440,8 +1928,9 @@ Invokes the Function URL with C<curl -sN> to test streaming responses.
 
 Build and push the platform layer image from C<Dockerfile.platform>, then
 invalidate the handler-image sentinels so the next build picks it up.
-Teardown clears the sentinels; the ECR repository must be deleted
-manually.
+Platform teardown clears its local sentinels but deliberately retains the
+platform ECR repository and image; remove that repository manually when it
+is no longer needed.
 
 =item C<overlay> / C<overlay-teardown>
 

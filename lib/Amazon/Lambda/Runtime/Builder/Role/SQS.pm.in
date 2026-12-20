@@ -8,6 +8,7 @@ use Data::Dumper;
 use English qw(-no_match_vars);
 use JSON;
 use List::Util qw(none);
+use Scalar::Util qw(blessed);
 
 use Role::Tiny;
 
@@ -147,6 +148,9 @@ sub cmd_sqs_delete_queue {
   my $queue_url = $self->_queue_url($queue_name);
 
   my $rsp = eval { return $sqs->DeleteQueue( { QueueUrl => $queue_url } ); };
+
+  die $EVAL_ERROR
+    if !$rsp && $EVAL_ERROR && ( !blessed($EVAL_ERROR) || $EVAL_ERROR->get_error != 400 );
 
   return $self->_handle_response($rsp);
 }

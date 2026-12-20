@@ -135,7 +135,7 @@ on files becomes an S3 trigger, a cron job becomes an EventBridge
 schedule, a topic fan-out becomes SNS, and an HTTP path on a load
 balancer becomes ALB. You choose one with a single value,
 `TRIGGER_TYPE`, and ALRB wires the AWS side of it to your
-function. Section 8 takes the five types one at a time.
+function. Section 8 takes the six types one at a time.
 
 Between "a container image on your laptop" and "a running function
 wired to an event source" sits a short list of AWS resources, and it
@@ -274,14 +274,14 @@ you touch them:
 
 - **`lib/HelloLambda/Lambda/Handler.pm`** — your handler class. It
   already registers the `eventbridge` trigger (the one you asked for);
-  the registration lines for the other four trigger types are present
+  the registration lines for the other event types are present
   but commented out, so switching or adding a trigger later is a
   one-line edit rather than a re-scaffold.
 - **`lib/HelloLambda/Lambda/Event/EventBridge.pm`** — the event module
   for your trigger, with a working `on_event` that logs the event and
   its detail. This is what you'll edit in the next step.
 - **`lib/HelloLambda/Lambda/Event/{SQS,SNS,S3,ALB}.pm`** — the same
-  for the other four trigger types, generated but unregistered. Ignore
+  for the other event types, generated but unregistered. Ignore
   them for now; they cost nothing sitting unused.
 - **`lambda.yaml`** — already has `image.handler` and `trigger.type`
   filled in for you, copied from the `eventbridge` reference
@@ -734,7 +734,7 @@ read (e.g. `MEMORY`), the `yaml` path it corresponds to
 (`lambda.memory`), its default if any, whether it's `required`, and —
 importantly — which trigger types it `applies_to`. That last field is
 what lets the tooling talk about only the settings relevant to *your*
-trigger: a queue's visibility timeout is meaningful for `s3-sqs` and
+trigger: a queue's visibility timeout is meaningful for `sqs` and `s3-sqs`, but
 silently irrelevant for `eventbridge`, and the mapping encodes that
 rather than leaving you to know it. The mapping also carries a version
 number, which matters for regeneration below.
@@ -787,7 +787,7 @@ full set of required and defaulted fields for a given trigger before
 you write anything. Beyond presence, it also applies a few per-trigger
 sanity checks and warns on values that are individually valid but
 collectively suspect — an `alb` listener ARN that doesn't look like an
-ELBv2 ARN, or an `s3-sqs` visibility timeout set below the
+ELBv2 ARN, or an `sqs` or `s3-sqs` visibility timeout set below the
 six-times-the-function-timeout floor that keeps a message from being
 redelivered while it's still being processed. It exits non-zero if
 anything required is missing, so it slots naturally into a check
@@ -840,7 +840,7 @@ place (it may have other subscribers), and an ALB is never touched
 (you brought your own). What each teardown removes is noted per type
 below.
 
-The five types, roughly in order of how much they ask of you:
+The six types, roughly in order of how much they ask of you:
 
 **`eventbridge` — the scheduled job.** The replacement for cron. You
 give it a schedule and it invokes your function on that cadence; your
@@ -883,6 +883,27 @@ notification to call the function directly on matching
 events. Teardown removes the notification and the invoke permission
 and deletes the function, role, and repository — but leaves the bucket
 and its contents.
+
+**`sqs` — the application worker.** Use this trigger when another
+application sends messages directly to a queue.
+
+```yaml
+image:
+  handler: MyHandler
+lambda:
+  concurrency: 1
+trigger:
+  type: sqs
+  queue:
+    name: my-work-queue
+    visibility_timeout: 360
+```
+
+Scaffold with `alr-builder install MyApp sqs`. The pipeline creates
+the queue, DLQ, redrive policy and event-source mapping using the same
+queue settings as `s3-sqs`, without creating a bucket or an S3
+notification. The handler's `on_message` receives the decoded message
+body. Teardown deletes the queues and Lambda infrastructure.
 
 **`s3-sqs` — the file watcher, durable.** The same S3 trigger with a
 queue between the bucket and the function, and the pattern to reach
@@ -976,7 +997,7 @@ certificate, so a real deployment needs a custom domain, and the
 response `statusCode` must be a JSON integer — are covered in
 Troubleshooting.)
 
-A note that spans all five: the Function URL streaming path from
+A note that spans all six: the Function URL streaming path from
 Section 6 is independent of `trigger.type`. Any function can expose a
 streaming HTTP endpoint via `lambda-function-url` regardless of which
 of these triggers (if any) it also carries.
@@ -1585,7 +1606,7 @@ group outright, and a full `lambda-teardown` does so as its last step.
 
 ### 12.5 Reserved concurrency
 
-The `s3-sqs` pipeline pins the function's *reserved concurrency* (from
+The `sqs` and `s3-sqs` pipelines pin the function's *reserved concurrency* (from
 `concurrency`, default 1) as part of provisioning — this is what makes
 that trigger a safe replacement for a single-threaded worker, since a
 reserved concurrency of 1 means AWS runs at most one invocation at a
@@ -1758,7 +1779,7 @@ message, not an error.)
 |---|---|
 | `lambda-eventbridge-pipeline` / `-teardown` | `eventbridge` |
 | `lambda-s3-pipeline` / `-teardown` | `s3-direct` |
-| `lambda-sqs-pipeline` / `-teardown` | `s3-sqs` |
+| `lambda-sqs-pipeline` / `-teardown` | `sqs`, `s3-sqs` |
 | `lambda-sns-pipeline` / `-teardown` | `sns` |
 | `lambda-alb-pipeline` / `-teardown` | `alb` |
 
@@ -1809,14 +1830,14 @@ every type.
 | `trigger.bucket` | `BUCKET_NAME` | — | ✔ | s3-sqs, s3-direct |
 | `trigger.prefix` | `KEY_PREFIX` | — | | s3-sqs, s3-direct |
 | `trigger.event` | `S3_EVENT` | `s3:ObjectCreated:*` | | s3-sqs, s3-direct |
-| `trigger.queue.name` | `QUEUE_NAME` | `lambda-runtime` | | s3-sqs |
-| `trigger.queue.batch_size` | `BATCH_SIZE` | `1` | | s3-sqs |
-| `trigger.queue.visibility_timeout` | `VISIBILITY_TIMEOUT` | `360` | | s3-sqs |
-| `trigger.queue.retention` | `RETENTION` | `86400` | | s3-sqs |
-| `trigger.queue.receive_count` | `RECEIVE_COUNT` | `3` | | s3-sqs |
-| `trigger.queue.dlq.name` | `DLQ_NAME` | `<queue>-dlq` | | s3-sqs |
-| `trigger.queue.dlq.retention` | `DLQ_RETENTION` | `1209600` | | s3-sqs |
-| `trigger.queue.partial_batch_response` | `PARTIAL_BATCH_RESPONSE` | `false` | | s3-sqs |
+| `trigger.queue.name` | `QUEUE_NAME` | `lambda-runtime` | | sqs, s3-sqs |
+| `trigger.queue.batch_size` | `BATCH_SIZE` | `1` | | sqs, s3-sqs |
+| `trigger.queue.visibility_timeout` | `VISIBILITY_TIMEOUT` | `360` | | sqs, s3-sqs |
+| `trigger.queue.retention` | `RETENTION` | `86400` | | sqs, s3-sqs |
+| `trigger.queue.receive_count` | `RECEIVE_COUNT` | `3` | | sqs, s3-sqs |
+| `trigger.queue.dlq.name` | `DLQ_NAME` | `<queue>-dlq` | | sqs, s3-sqs |
+| `trigger.queue.dlq.retention` | `DLQ_RETENTION` | `1209600` | | sqs, s3-sqs |
+| `trigger.queue.partial_batch_response` | `PARTIAL_BATCH_RESPONSE` | `false` | | sqs, s3-sqs |
 | `trigger.schedule` | `SCHEDULE_EXPRESSION` | `rate(1 day)` | | eventbridge |
 | `trigger.rule_name` | `RULE_NAME` | `$(FUNCTION_NAME)-rule` ‡ | | eventbridge |
 | `trigger.topic_name` | `TOPIC_NAME` | — | ✔ | sns |
@@ -1824,7 +1845,7 @@ every type.
 | `trigger.path` | `ALB_PATH` | `/build` | | alb |
 | `trigger.priority` | `RULE_PRIORITY` | `10` | | alb |
 
-† `concurrency` is currently applied only by the `s3-sqs` pipeline (§12.5).
+† `concurrency` is currently applied only by the `sqs` and `s3-sqs` pipelines (§12.5).
 
 ‡ as of 1.5.0, `REPO_NAME`, `ROLE_NAME`, and `RULE_NAME` default from
 `FUNCTION_NAME` rather than a fixed string — redeploying an existing

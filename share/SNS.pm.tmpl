@@ -1,11 +1,13 @@
 ########################################################################
-package @app_name@::Lambda::Event::SNS;
+package @module_name@::Event::SNS;
 ########################################################################
 
 use strict;
 use warnings;
 
 use Data::Dumper;
+
+our $VERSION = '@PACKAGE_VERSION@';
 
 use parent qw(Amazon::Lambda::Runtime::Event::SNS);
 

@@ -1,9 +1,10 @@
+version: 1.4.5
 image:
-  handler: '@app_name@::Lambda::Handler'
+  handler: @module_name@
 lambda:
-  name: lambda-handler
+  name: @project_name@
 trigger:
   type: s3-direct
-  bucket: my-input-bucket
+  bucket: @bucket_name@
   prefix: incoming/
   event: 's3:ObjectCreated:*'

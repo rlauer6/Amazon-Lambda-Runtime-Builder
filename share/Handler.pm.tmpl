@@ -1,20 +1,21 @@
-package @app_name@::Lambda::Handler;
+package @module_name@;
 
 use strict;
 use warnings;
 
-our $VERSION = '1.0.0';
+our $VERSION = '@PACKAGE_VERSION@';
 
 use parent qw(Amazon::Lambda::Runtime);
 
 use Amazon::Lambda::Runtime::Event qw(:all);
 
 # uncomment to register an additional event handler
-@alb@__PACKAGE__->register_event_handler( $EVENT_ALB         => '@app_name@::Lambda::Event::ALB' );
-@s3-sqs@__PACKAGE__->register_event_handler( $EVENT_SQS         => '@app_name@::Lambda::Event::SQS' );
-@sns@__PACKAGE__->register_event_handler( $EVENT_SNS         => '@app_name@::Lambda::Event::SNS' );
-@s3-direct@__PACKAGE__->register_event_handler( $EVENT_S3          => '@app_name@::Lambda::Event::S3' );
-@eventbridge@__PACKAGE__->register_event_handler( $EVENT_EVENTBRIDGE => '@app_name@::Lambda::Event::EventBridge' );
+@alb@__PACKAGE__->register_event_handler( $EVENT_ALB => '@module_name@::Event::ALB' );
+@sqs@__PACKAGE__->register_event_handler( $EVENT_SQS => '@module_name@::Event::SQS' );
+@s3-sqs@__PACKAGE__->register_event_handler( $EVENT_SQS => '@module_name@::Event::SQS' );
+@sns@__PACKAGE__->register_event_handler( $EVENT_SNS => '@module_name@::Event::SNS' );
+@s3-direct@__PACKAGE__->register_event_handler( $EVENT_S3 => '@module_name@::Event::S3' );
+@eventbridge@__PACKAGE__->register_event_handler( $EVENT_EVENTBRIDGE => '@module_name@::Event::EventBridge' );
 
 ########################################################################
 sub handler {

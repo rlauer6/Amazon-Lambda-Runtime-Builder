@@ -1,11 +1,13 @@
 ########################################################################
-package @app_name@::Lambda::Event::SQS;
+package @module_name@::Event::SQS;
 ########################################################################
 
 use strict;
 use warnings;
 
 use Data::Dumper;
+
+our $VERSION = '@PACKAGE_VERSION@';
 
 use parent qw(Amazon::Lambda::Runtime::Event::SQS);
 

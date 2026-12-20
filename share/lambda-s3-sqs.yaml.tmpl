@@ -1,7 +1,15 @@
+version: 1.4.5
 image:
-  handler: '@app_name@::Lambda::Handler'
+  handler: @module_name@
 lambda:
-  name: lambda-handler
+  name: @project_name@
 trigger:
-  type: sns
-  topic_name: my-topic
+  type: s3-sqs
+  bucket: @bucket_name@
+  prefix: incoming/
+  event: 's3:ObjectCreated:*'
+  queue:
+    dlq:
+      name: @queue_name@-dlq
+    name: @queue_name@
+    visibility_timeout: '180'

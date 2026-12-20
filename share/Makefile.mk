@@ -7,7 +7,7 @@ SHELL := /bin/bash
 -include config.mk
 
 LAMBDA_ENV  ?= lambda.env
-LAMBDA_YAML ?= lambda.yaml
+LAMBDA_YAML ?= lambda.yml
 
 NEEDS_LAMBDA_ENV := $(filter-out clean,$(MAKECMDGOALS))
 
@@ -214,13 +214,20 @@ $(CACHE_DIR)/lambda-managed-policies: $(CACHE_DIR)/lambda-role $(POLICIES_PREREQ
 	alr-helper report-step $@ done ok;
 
 
-$(CACHE_DIR)/lambda-inline-policies: $(CACHE_DIR)/lambda-role $(wildcard $(CUSTOM_POLICIES_FILE)) | $(CACHE_DIR)
+$(CACHE_DIR)/lambda-inline-policies: \
+    $(CACHE_DIR)/lambda-role \
+    $(wildcard $(CUSTOM_POLICIES_FILE)) | $(CACHE_DIR)
 	$(NO_ECHO)alr-helper report-step $@ start; \
 	chmod -f 644 $@ 2>/dev/null || true; \
 	if [[ -e "$(CUSTOM_POLICIES_FILE)" ]]; then \
-	  alr-helper --report-step $@ put-role-policies role-name:$(ROLE_NAME) policy-document:file://$(CUSTOM_POLICIES_FILE) || { rm -f $@; exit 1; }; \
+	    alr-helper --report-step $@ put-role-policies \
+	        role-name:$(ROLE_NAME) \
+	        policy-document:file://$(CUSTOM_POLICIES_FILE) > $@ \
+	        || { rm -f $@; exit 1; }; \
+	else \
+	    echo '[]' > $@; \
 	fi; \
-	echo "$(CUSTOM_POLICIES_FILE)" > $@ && chmod 444 $@; \
+	chmod 444 $@; \
 	alr-helper report-step $@ done ok
 
 $(CACHE_DIR)/lambda-policies: $(CACHE_DIR)/lambda-managed-policies $(CACHE_DIR)/lambda-inline-policies | $(CACHE_DIR)
@@ -303,7 +310,7 @@ endif
 endif
 ifeq ($(TRIGGER_TYPE),eventbridge)
 	$(MAKE) lambda-eventbridge-pipeline
-else ifeq ($(TRIGGER_TYPE),s3-sqs)
+else ifneq ($(filter s3-sqs sqs,$(TRIGGER_TYPE)),)
 	$(MAKE) lambda-sqs-pipeline
 else ifeq ($(TRIGGER_TYPE),s3-direct)
 	$(MAKE) lambda-s3-pipeline
@@ -313,17 +320,28 @@ else ifeq ($(TRIGGER_TYPE),alb)
 	$(MAKE) lambda-alb-pipeline
 else
 	$(error Unknown or unset TRIGGER_TYPE: '$(TRIGGER_TYPE)'. \
-	  Set TRIGGER_TYPE in lambda.env to one of: s3-sqs, eventbridge, s3-direct, sns, alb)
+	  Set TRIGGER_TYPE in lambda.env to one of: s3-sqs, sqs, eventbridge, s3-direct, sns, alb)
 endif
 ifneq ($(OVERLAY),)
 	$(MAKE) overlay
 endif
 
+
+.PHONY: docker-image-teardown
+docker-image-teardown:
+	$(NO_ECHO)alr-helper report-step $@ start; \
+	alr-helper --report-step $@ delete-docker-image $(REPO_NAME):latest || true; \
+	ecr_repo="$$(cat $(CACHE_DIR)/ecr-repo || true)"; \
+	if [[ -n "$$ecr_repo" ]]; then \
+	  alr-helper --report-step $@ delete-docker-image "$$ecr_repo:latest" || true; \
+	fi
+
 .PHONY: lambda-teardown
 lambda-teardown: ## deprovision Lambda and all trigger-type infrastructure
+	$(MAKE) docker-image-teardown
 ifeq ($(TRIGGER_TYPE),eventbridge)
 	$(MAKE) lambda-eventbridge-teardown
-else ifeq ($(TRIGGER_TYPE),s3-sqs)
+else ifneq ($(filter s3-sqs sqs,$(TRIGGER_TYPE)),)
 	$(MAKE) lambda-sqs-teardown
 else ifeq ($(TRIGGER_TYPE),s3-direct)
 	$(MAKE) lambda-s3-teardown
@@ -333,7 +351,7 @@ else ifeq ($(TRIGGER_TYPE),alb)
 	$(MAKE) lambda-alb-teardown
 else
 	$(error Unknown or unset TRIGGER_TYPE: '$(TRIGGER_TYPE)'. \
-	  Set TRIGGER_TYPE in lambda.env to one of: s3-sqs, eventbridge, s3-direct, sns, alb)
+	  Set TRIGGER_TYPE in lambda.env to one of: s3-sqs, sqs, eventbridge, s3-direct, sns, alb)
 endif
 ifneq ($(OVERLAY),)
 	$(MAKE) overlay-teardown

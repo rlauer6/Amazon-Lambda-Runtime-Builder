@@ -1,5 +1,5 @@
 ########################################################################
-package @app_name@::Lambda::Event::S3;
+package @module_name@::Event::S3;
 ########################################################################
 
 use strict;
@@ -10,6 +10,8 @@ use Amazon::Credentials;
 use Data::Dumper;
 use English qw(-no_match_vars);
 use List::Util qw(min);
+
+our $VERSION = '@PACKAGE_VERSION@';
 
 use parent qw(Amazon::Lambda::Runtime::Event::S3);
 
@@ -51,8 +53,7 @@ sub on_s3_event {
     )
   );
 
-
-  my $response = eval { $self->get_s3->get_obj($bucket_name, $key); };
+  my $response = eval { $self->get_s3->get_object( $bucket_name, $key ); };
 
   if ($EVAL_ERROR) {
     $logger->error( sprintf 'failed to read s3://%s/%s: %s', $bucket_name, $key, $EVAL_ERROR );

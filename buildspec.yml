@@ -1,25 +1,16 @@
 ---
-project:
-  description: Amazon::Lambda::Runtime::Builder
-  author:
-    name: Rob Lauer
-    mailto: rclauer@gmail.com
-pm-module: Amazon::Lambda::Runtime::Builder
-min-perl-version: 5.010
 dependencies:
+  build-requires: requires.build
   requires: requires
   test-requires: test-requires
-  build-requires: requires.build
-path:
-  pm-module: lib
-  exe-files: bin
-  tests: t
 extra-files:
   - ChangeLog
   - README.md
   - TUTORIAL.md
-  - share:
+  -
+    share:
       - README.md
+      - share/build-mirrors
       - share/Dockerfile
       - share/MANIFEST.json
       - share/Handler.pm.tmpl
@@ -41,6 +32,7 @@ extra-files:
       - share/eventbridge.mk
       - share/payload-sns.json
       - share/payload-s3-sqs.json
+      - share/payload-sqs.json
       - share/payload-eventbridge.json
       - share/payload-s3-direct.json
       - share/payload-alb.json
@@ -56,6 +48,20 @@ extra-files:
       - share/lambda-s3-direct.yaml.tmpl
       - share/lambda-sns.yaml.tmpl
       - share/lambda-s3-sqs.yaml.tmpl
+      - share/lambda-sqs.yaml.tmpl
+  - cpanfile.darkpan
+  - cpanm.darkpan
+min-perl-version: '5.010'
+path:
+  exe-files: bin
+  pm-module: lib
+  tests: t
+pm-module: Amazon::Lambda::Runtime::Builder
+project:
+  author:
+    mailto: rclauer@gmail.com
+    name: 'Rob Lauer'
+  description: Amazon::Lambda::Runtime::Builder
 resources:
   bugtracker:
     mailto: rclauer@gmail.com

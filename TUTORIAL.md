@@ -17,10 +17,13 @@ path.
 
 ## Before you start
 
-You need AWS credentials (e.g. a profile `alr-builder` can use), Docker running
-locally, and nothing else - not even a bucket; we will let the build create
-one. When in doubt, run `alr-builder check` at any point: it inspects your
-tools and permissions and tells you plainly what is missing.
+You need Perl 5.10 or later, GNU `make`, Docker running locally, and AWS
+credentials that `alr-builder` can find. You do not need to provision the
+Lambda's AWS resources in advance - not even the S3 bucket used in this
+tutorial; the build will create what it needs.
+
+When in doubt, run `alr-builder check` at any point. It checks the required
+local tools and AWS permissions and reports what is missing.
 
 _Note: `alr-builder` uses [Amazon::Credentials](https://metacpan.org/pod/Amazon%3A%3ACredentials). See
 [Amazon::Credentials](https://metacpan.org/pod/Amazon%3A%3ACredentials) for details regarding how it discovers
@@ -28,14 +31,21 @@ credentials._
 
 ## Step 1 - Scaffold the project
 
-    mkdir ~/MyApp-Lambda-Handler
-    alr-builder install --install-dir MyApp-Lambda-Handler
-    cd ~/MyApp-Lambda-Handler
+    alr-builder install MyApp s3-direct
+    cd MyApp-Lambda-Handler
 
-`install` drops a starter project into `MyApp-Lambda-Handler/`: a handler with
-event stubs already written (including the S3 one you'll use), the `make`
-build integration, a managed-policy list, and a `lambda-s3-direct.yaml`
-you'll fill in shortly. Nothing here is precious - it's your project now.
+`install` drops a starter project into
+`{project-name}-Lambda-Handler/`: a handler with event stubs already
+written (including the S3 one you'll use,
+`lib/MyApp/Lambda/Handler/Event/S3.pm`), the `make` (`project.mk`)
+build integration, a managed-policy list (`policies`), and a
+`lambda.yml` configured for the selected trigger type (`s3-direct`).
+
+For this tutorial, the generated configuration is nearly ready to use.
+The only required value you need to supply is the S3 bucket name. In
+your own projects, you may want to customize the handler code, event
+module, IAM policies, and `lambda.yml` settings such as the function
+name, memory, timeout, or region to suit your needs.
 
 ## Step 2 - Turn it into a CPAN distribution
 
@@ -46,24 +56,25 @@ tarball will do; we recommend [CPAN::Maker::Bootstrapper](https://metacpan.org/p
 built for exactly this:
 
     cpanm CPAN::Maker::Bootstrapper
-    cd ~/MyApp-Lambda-Handler
-    cmb -I . -i . -m MyApp::Lambda::Handler
+    cmb -I . -i .
 
-When it finishes you'll have a `MyApp-Lambda-Handler-1.0.0.tar.gz` in the directory. That
-tarball - however you choose to produce it - is what the image is built
-from. From now on, editing your handler and rebuilding regenerates it
-automatically; you won't run the bootstrapper again.
+When it finishes you'll have a `MyApp-Lambda-Handler-1.0.0.tar.gz` in
+the current directory. That tarball - however you choose to produce it - is
+what the image is built from. From now on, editing your handler and
+rebuilding regenerates it automatically; you won't run the
+bootstrapper again.
 
 ## Step 3 - Write the handler
 
 Open the S3 event stub - it lives under `lib/` at
-`.../Lambda/Event/S3.pm`. You will be pleased to find most of the work is
-already done, and that you never have to touch the top-level `Handler.pm`:
-the scaffold has already wired the S3 trigger to this file for you.
+`lib/MyApp/Lambda/Handler/Event/S3.pm`. You'll find that most of the
+work is already done, and that you never have to touch the top-level
+`Handler.pm`: the scaffold has already registered the S3 trigger to this
+event handler for you.
 
-You also don't walk the event by hand. The framework unpacks the S3 message
-and calls `on_s3_event` **once per record**, handing you a single record. The
-stub already logs what arrived:
+You also don't need to walk the event by hand. The framework unpacks
+the S3 message and calls `on_s3_event` **once per record**, handing
+you a single record. The stub already logs what arrived:
 
     sub on_s3_event {
       my ( $self, $s3_record ) = @_;
@@ -110,10 +121,10 @@ it and updates the function's configuration.
 It's worth pausing on a distinction that trips people up, because these
 files look similar and do very different things:
 
-- **`lambda.yaml`** (and the `lambda.env` generated from it) configure
+- **`lambda.yml`** (and the `lambda.env` generated from it) configure
 the **build and deployment** - which trigger, how much memory and timeout,
 the function name, the region. These are knobs for _how the function is
-provisioned_. Tune them in `lambda.yaml`: `lambda.env` is regenerated from
+provisioned_. Tune them in `lambda.yml`: `lambda.env` is regenerated from
 it, so hand-edits to `lambda.env` are overwritten. After a change, re-run
 the build to apply it.
 - **`lambda-handler.env`** sets the **runtime environment** your handler
@@ -122,32 +133,29 @@ the framework's.
 
 Rule of thumb: if your Perl reads it, it belongs in `lambda-handler.env`;
 if it changes how the function is built or wired up, it belongs in
-`lambda.yaml`.
+`lambda.yml`.
 
 ## Step 4 - Configure the trigger
 
 The scaffold includes a starter configuration for the `s3-direct` trigger.
-The builder uses `lambda.yaml` as the project configuration file.  If the
-scaffold left the trigger-specific file in place, copy it first:
+The builder uses `lambda.yml` as the project configuration file.
 
-    cp lambda-s3-direct.yaml lambda.yaml
-
-Open `lambda.yaml`.  It should look roughly like this:
+Open `lambda.yml`.  It should look roughly like this:
 
     image:
-    handler: 'MyApp::Lambda::Handler'   # already set for you - leave it
+      handler: MyApp::Lambda::Handler
     lambda:
-    name: lambda-handler                # the function name; rename if you like
+      name: myapp-lambda-handler # <- the function name
     trigger:
-    type: s3-direct
-    bucket: my-input-bucket             # <- change this
-    prefix: incoming/                   # <- delete this line for the tutorial
-    event: 's3:ObjectCreated:*'         # every new object; leave it
+      type: s3-direct
+      bucket: my-input-bucket # <- change this
+      prefix: incoming/  # <- delete this line if you want all objects to trigger lambda
+      event: 's3:ObjectCreated:*' # <- event trigger
 
 For the tutorial, there are only two things to do:
 
 - 1. Change `trigger.bucket` to a globally unique S3 bucket name.
-- 2. Delete the `prefix` line.
+- 2. Delete or update the `prefix` line.
 
 S3 bucket names are global, so use something unlikely to collide with an
 existing bucket.  Appending your AWS account id is one simple approach:
@@ -156,24 +164,30 @@ existing bucket.  Appending your AWS account id is one simple approach:
 
 The build will create this bucket and configure it to invoke the Lambda.
 
-Delete the `prefix` line so that any object uploaded to the bucket fires the
+Delete the `prefix` line if you want any object uploaded to the bucket to fire the
 function.  If you leave:
 
 prefix: incoming/
 
-in place, only objects uploaded below `incoming/` will trigger the Lambda.
-That is useful in a real application, but it adds an unnecessary opportunity
-for confusion during the tutorial.
+in place or use a different prefix, only objects uploaded below the
+prefix will trigger the Lambda.  That is useful in a real application,
+but it adds an unnecessary opportunity for confusion during the
+tutorial.
 
-You do not need to set a region here.  The builder gets the AWS region from
-your environment and credentials.  The handler class was also generated from
-the application name and should already be correct.
+You do not need to set a region here. If \`region\` is omitted, the builder
+uses \`us-east-1\`. To deploy elsewhere, add the desired region to
+\`lambda.yml\`, for example:
 
-Save `lambda.yaml`.  Nothing has been created in AWS yet; this file describes
+    region: us-west-2
+
+The handler class was generated from the application name and should
+already be correct.
+
+Save `lambda.yml`.  Nothing has been created in AWS yet; this file describes
 what the builder will create in the next steps.
 
 For the complete configuration reference and the options supported by each
-trigger type, see L\[Amazon::Lambda::Runtime::Builder\](Amazon::Lambda::Runtime::Builder).
+trigger type, see [Amazon::Lambda::Runtime::Builder](https://metacpan.org/pod/Amazon%3A%3ALambda%3A%3ARuntime%3A%3ABuilder).
 
 ## Step 5 - Preflight
 
@@ -255,11 +269,18 @@ When you're done, remove what the build created:
 
     alr-builder teardown
 
+The teardown removes the Lambda function and its associated AWS
+infrastructure, including the handler ECR repository and its images.
+Local Docker images created for the deployment are also removed.
+
+The S3 bucket is retained because it may contain application data.
 Note what this does _not_ do: it removes the S3 notification and the
 function, but it leaves the bucket - and anything in it - in place, even a
 bucket that `CREATE_BUCKET` provisioned. That's deliberate: teardown won't
 delete data you might still want. If you want the bucket gone, remove it
 yourself.
+
+    alr-helper delete-bucket bucket-name
 
 ## Where to go next
 
@@ -278,8 +299,9 @@ URL.
 move them into a platform layer (`PLATFORM_IMAGE` / `Dockerfile.platform`).
 - **Iterating on a module that also lives on CPAN or your DarkPAN** -
 force a fresh install with `requires.reinstall`.
-- **Extra IAM permissions** - add inline policies via
-`CUSTOM_POLICIES_FILE`, or extend the managed-policy list.
+- **Extra IAM permissions** - add AWS managed policies to the
+generated \`policies\` file, or use a custom inline policy
+document. See "The policies files" in the Builder documentation.
 
 # SEE ALSO
 
