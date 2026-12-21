@@ -45,6 +45,7 @@ PAYLOAD ?= $(firstword $(wildcard payload-$(TRIGGER_TYPE).json) \
 
 # Used when BUILDING Perl XS based modules that require additional
 # libraries (ex: libssl-dev, etc)
+BUILDER_IMAGE          ?= debian:trixie-slim
 EXTRA_BUILD_PACKAGES   ?=
 
 # Used when USING Perl XS based modules that require additional
@@ -150,6 +151,7 @@ $(CACHE_DIR)/image: \
 	  --build-arg DIST_TARBALL=$$(basename $(DIST_TARBALL)) \
 	  --build-arg CACHE_BUST="$(CACHE_BUST)" \
 	  --build-arg HANDLER_CLASS=$(HANDLER_CLASS) \
+	  --build-arg BUILDER_IMAGE="$(BUILDER_IMAGE)" \
 	  --build-arg EXTRA_BUILD_PACKAGES="$(EXTRA_BUILD_PACKAGES)" \
 	  --build-arg EXTRA_RUNTIME_PACKAGES="$(EXTRA_RUNTIME_PACKAGES)" \
 	  $$(test -n "$(PLATFORM_IMAGE)" && echo "--build-arg PLATFORM_IMAGE=$(PLATFORM_IMAGE)") \

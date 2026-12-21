@@ -1889,6 +1889,7 @@ the `lambda.yaml` schema.
 | `DIST_TARBALL` | *(newest match)* | The `$(DIST_NAME)-*.tar.gz` to build |
 | `PAYLOAD` | `payload-<trigger>.json` | Sample event for `make invoke`; resolves per `TRIGGER_TYPE` (local → framework → generic `payload.json`) |
 | `RESOLVER` | *(public CPAN)* | `cpm` DarkPAN resolver spec (§10.2) |
+| `BUILDER_IMAGE` | `debian:trixie-slim` | Optional build-stage base image for custom native dependencies; match the runtime Perl ABI and architecture |
 | `EXTRA_BUILD_PACKAGES` | *(none)* | Extra Debian packages, builder stage (§10.3) |
 | `EXTRA_RUNTIME_PACKAGES` | *(none)* | Extra Debian packages, runtime stage (§10.3) |
 | `CACHE_BUST` | *(unset)* | Any new value busts the reinstall layer (§9.3) |

@@ -9,9 +9,10 @@
 #   docker build --build-arg PLATFORM_IMAGE=my-platform:latest ...
 
 ARG PLATFORM_IMAGE=perl-lambda-base:latest
+ARG BUILDER_IMAGE=debian:trixie-slim
 
 ########################################################################
-FROM debian:trixie-slim AS builder
+FROM ${BUILDER_IMAGE} AS builder
 ########################################################################
 
 ARG RESOLVER="--resolver 02packages,https://cpan.openbedrock.net/orepan2"

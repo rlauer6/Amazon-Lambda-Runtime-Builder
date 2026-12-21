@@ -1,3 +1,18 @@
+Sun Dec 20 19:21:00 2026  Rob Lauer  rclauer@gmail.com
+
+	[1.7.0-3]:
+	* README.md: generated
+	* GETTING-STARTED.md: document optional builder image
+	* share/Dockerfile: configurable build-stage base image
+	* share/Makefile.mk: pass BUILDER_IMAGE to docker build
+	* share/help.mk: document BUILDER_IMAGE
+
+	[code]:
+	* lib/Amazon/Lambda/Runtime/Builder.pm.in: pod updates
+
+	[tests]:
+	* t/builder-image.t: new - verify default and custom build images
+
 Sun Dec 20 14:47:09 2026  Rob Lauer  <rclauer@gmail.com>
 
 	[1.7.0-2]:

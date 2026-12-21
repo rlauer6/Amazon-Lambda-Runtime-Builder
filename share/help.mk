@@ -23,6 +23,7 @@ help: ## show this help message
 	@echo ""
 	@echo "Build variables:"
 	@echo "  DIST_TARBALL=path               path to distribution tarball (auto-detected)"
+	@echo "  BUILDER_IMAGE=image             build-stage base image (default: debian:trixie-slim)"
 	@echo "  EXTRA_BUILD_PACKAGES=pkgs       additional Debian packages for builder stage"
 	@echo "  EXTRA_RUNTIME_PACKAGES=pkgs     additional Debian packages for runtime stage"
 	@echo "  REINSTALL_PACKAGES=mods         CPAN modules to force reinstall in image"

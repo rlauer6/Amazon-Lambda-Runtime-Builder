@@ -1803,6 +1803,14 @@ Dockerfile's own default, C<perl-lambda-base:latest>.
 Overlay image name. When set, C<lambda-pipeline>/C<update-function> build
 and apply an overlay image after the handler image.
 
+=item C<BUILDER_IMAGE>
+
+Optional Debian-compatible base image for the build stage. Defaults to
+C<debian:trixie-slim>. Use it for external package repositories or
+native development libraries unavailable in the default image. Its
+Perl ABI and architecture must match the runtime platform. Ensure the
+runtime platform contains any corresponding shared libraries.
+
 =item C<EXTRA_BUILD_PACKAGES>
 
 Extra Debian packages installed in the builder stage (for XS modules that

@@ -828,6 +828,14 @@ types.
     Overlay image name. When set, `lambda-pipeline`/`update-function` build
     and apply an overlay image after the handler image.
 
+- `BUILDER_IMAGE`
+
+    Optional Debian-compatible base image for the build stage. Defaults to
+    `debian:trixie-slim`. Use it for external package repositories or
+    native development libraries unavailable in the default image. Its
+    Perl ABI and architecture must match the runtime platform. Ensure the
+    runtime platform contains any corresponding shared libraries.
+
 - `EXTRA_BUILD_PACKAGES`
 
     Extra Debian packages installed in the builder stage (for XS modules that
