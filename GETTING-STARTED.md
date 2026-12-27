@@ -904,8 +904,8 @@ trigger:
 The pipeline does what `s3-direct` does, then allows SES to write to the
 bucket and adds a receipt rule to your active SES rule set. If you don't
 have one, build with `CREATE_RULE_SET=true`. The domain must be verified
-in SES first. When the build is done it shows the MX record that your
-domain needs. That record redirects *all* mail for the domain, so use a
+in SES first. When a build is done it shows the MX record that your
+domain needs, whether or not you have added it. That record redirects *all* mail for the domain, so use a
 subdomain if the domain already receives mail somewhere else. Your handler
 should skip the object named `AMAZON_SES_SETUP_NOTIFICATION`, which SES
 writes when the rule is created. Teardown deletes the rule first, then
@@ -1517,6 +1517,10 @@ role:
   }]
 }
 ```
+
+The policy is named `custom-policies` on the role. To name it yourself, or
+to add more than one, make the file a list of
+`{ "PolicyName": "...", "PolicyDocument": { ... } }`.
 
 The file is optional — absent, the step is a no-op — and it composes
 with whichever managed policies you attached. Use managed policies for

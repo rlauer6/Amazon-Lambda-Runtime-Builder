@@ -891,7 +891,8 @@ additional ARNs to a role.
 
 =item B<detach-all-policies> I<role-name>
 
-[write] Detach every managed policy from a role.
+[write] Remove every policy from a role: detach the managed policies and
+delete the inline ones. A role can't be deleted until this is done.
 
 =item B<detach-role-policy> I<role-name> I<policy-name-or-arn>
 
@@ -907,8 +908,10 @@ additional ARNs to a role.
 
 =item B<put-role-policies> I<key:value> ...
 
-[write] Put an inline role policy - e.g.
-C<role-name:my-role policy-document:file://custom-policies.json>.
+[write] Put inline role policies - e.g.
+C<role-name:my-role policy-document:file://custom-policies.json>. The file
+contains an IAM policy document or a list of policies, each with a
+C<PolicyName> and a C<PolicyDocument>.
 
 =back
 

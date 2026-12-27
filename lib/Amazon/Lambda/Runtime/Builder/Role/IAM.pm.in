@@ -10,6 +10,9 @@ use English qw(-no_match_vars);
 use JSON;
 use Scalar::Util qw(reftype blessed);
 
+use Readonly;
+Readonly::Scalar our $DEFAULT_POLICY_NAME => 'custom-policies';
+
 use Role::Tiny;
 
 {
@@ -64,6 +67,28 @@ sub cmd_iam_delete_role {
 }
 
 ########################################################################
+# custom-policies.json is an ordinary IAM policy document, or a list of
+# { PolicyName, PolicyDocument } to give the role more than one.
+########################################################################
+sub _iam_normalize_policies {
+########################################################################
+  my ( $self, $policies ) = @_;
+
+  return $policies
+    if ref $policies && reftype($policies) eq 'ARRAY';
+
+  if ( ref $policies && reftype($policies) eq 'HASH' ) {
+    return [$policies]
+      if $policies->{PolicyDocument};
+
+    return [ { PolicyName => $DEFAULT_POLICY_NAME, PolicyDocument => $policies } ]
+      if $policies->{Statement};
+  }
+
+  die "ERROR: the policy file must contain an IAM policy document or a list of { PolicyName, PolicyDocument }\n";
+}
+
+########################################################################
 sub cmd_iam_put_role_policies {
 ########################################################################
   my ($self) = @_;
@@ -92,8 +117,7 @@ sub cmd_iam_put_role_policies {
   die "ERROR: $EVAL_ERROR"
     if !$policies;
 
-  die "ERROR: the policy document should be an array of policies\n"
-    if reftype($policies) ne 'ARRAY';
+  $policies = $self->_iam_normalize_policies($policies);
 
   my @policy_names;
 
@@ -148,6 +172,8 @@ sub cmd_iam_put_role_policies {
 }
 
 ########################################################################
+# AWS will not delete a role that has any policies, attached or inline
+########################################################################
 sub cmd_iam_detach_all_policies {
 ########################################################################
   my ($self) = @_;
@@ -167,6 +193,12 @@ sub cmd_iam_detach_all_policies {
   eval {
     foreach (@attached_policies) {
       $self->_detach_role_policy( role_name => $role_name, policy_arn => $_->{PolicyArn} );
+    }
+
+    my $inline_policies = $self->_iam->ListRolePolicies( { RoleName => $role_name } );
+
+    foreach my $policy_name ( @{ $inline_policies->{PolicyNames} // [] } ) {
+      $self->_iam->DeleteRolePolicy( { RoleName => $role_name, PolicyName => $policy_name } );
     }
   };
 

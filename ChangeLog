@@ -1,4 +1,19 @@
 Sun Dec 27 17:04:40 2026  Rob Lauer  <rclauer@gmail.com>
+	[1.8.0-3]:
+	* share/sns.mk
+	(_lambda-sns-teardown): delete function, role and repository
+	* t/teardown.t: new - every trigger type
+
+	[1.8.0-2]:
+	* lib/Amazon/Lambda/Runtime/Builder/Role/IAM.pm.in
+	(_iam_normalize_policies): new - accept a policy document or a list
+	(cmd_iam_put_role_policies): use it
+	(cmd_iam_detach_all_policies): delete inline policies
+	* lib/Amazon/Lambda/Runtime/Builder.pm.in
+	- pod
+	(_render_mx_records): reword
+	* lib/Amazon/Lambda/Runtime/Builder/Helper.pm.in, GETTING-STARTED.md: docs
+	* t/iam-policies.t: new
 
 	[1.8.0-1]:
 	* share/ses.mk, share/lambda-ses-s3.yaml.tmpl, share/payload-ses-s3.json: new

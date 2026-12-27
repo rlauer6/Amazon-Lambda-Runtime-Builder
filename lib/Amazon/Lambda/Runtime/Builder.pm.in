@@ -153,7 +153,7 @@ sub _render_mx_records {
   # a recipient may be an address, a domain or a .domain (its subdomains)
   my @domains = uniq map { lc s/\A(?:.*[@]|[.])//xsmr } @recipients;
 
-  printf "\nMX record required to receive mail\n";
+  printf "\nTo receive mail, add this MX record if you haven't already\n";
 
   foreach my $domain (@domains) {
     printf "  %s  MX  10 inbound-smtp.%s.amazonaws.com\n", $domain, $ENV{REGION} // 'us-east-1';
@@ -1398,8 +1398,8 @@ To create one and make it active:
 
   CREATE_RULE_SET=true alr-builder build
 
-The builder does not change your DNS. When the build is done it shows the
-MX record to add. B<An MX record redirects all mail for the domain>, so
+The builder does not change your DNS or look at it. When a build is done it
+always shows the MX record to add, even if you have added it. B<An MX record redirects all mail for the domain>, so
 don't add it to a domain that already receives mail somewhere else. Use a
 subdomain instead.
 
@@ -1804,8 +1804,8 @@ project requirements.
 =item B<Inline custom policies>
 
 A C<custom-policies.json> (C<CUSTOM_POLICIES_FILE>) document, if
-present, is applied as an inline role policy. Use this to scope
-permissions to a specific bucket, queue, or topic ARN.
+present, is applied as an inline role policy named C<custom-policies>. Use
+this to scope permissions to a specific bucket, queue, or topic ARN.
 
 Apply changes at any time with C<make update-policies> (managed + inline),
 or C<make update-managed-policies> / C<make update-inline-policies>
@@ -1826,6 +1826,15 @@ B<Example F<custom-policies.json> File>
      }
    ]
  }
+
+To name the policy yourself, or to add more than one, use a list:
+
+ [
+   {
+     "PolicyName": "read-secrets",
+     "PolicyDocument": { "Version": "2012-10-17", "Statement": [ ... ] }
+   }
+ ]
 
 =back
 
@@ -2229,7 +2238,10 @@ C<CREATE_RULE_SET=true> you also need C<ses:CreateReceiptRuleSet> and
 C<ses:SetActiveReceiptRuleSet>.
 
 =item * B<Inline custom policies> (C<custom-policies.json>):
-C<iam:PutRolePolicy> (and C<iam:DeleteRolePolicy> for teardown).
+C<iam:PutRolePolicy> and C<iam:GetRolePolicy>.
+
+=item * B<Teardown>: C<iam:DetachRolePolicy>, C<iam:ListRolePolicies>,
+C<iam:DeleteRolePolicy> and C<iam:DeleteRole>.
 
 =item * B<Reserved concurrency>: C<lambda:PutFunctionConcurrency>.
 

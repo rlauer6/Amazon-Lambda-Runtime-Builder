@@ -88,11 +88,16 @@ _lambda-sns-teardown:
 	$(NO_ECHO)alr-helper report-step $@ start; \
 	topic_arn="$$(cat $(CACHE_DIR)/sns-topic 2>/dev/null || true)"; \
 	if [[ -n "$$topic_arn" ]]; then \
-	  sub_arn="$$(cat $(CACHE_DIR)/lambda-sns-trigger 2>/dev/null | dnk SubscriptionArn)"; \
+	  sub_arn="$$(cat $(CACHE_DIR)/lambda-sns-trigger 2>/dev/null | dnk SubscriptionArn || true)"; \
 	  if [[ -n "$$sub_arn" && "$$sub_arn" != "pending confirmation" ]]; then \
 	    alr-helper --report-step $@ unsubscribe $$sub_arn || true; \
 	  fi; \
-	fi;
+	fi; \
+	alr-helper --report-step $@ delete-function $(FUNCTION_NAME) || true; \
+	alr-helper --report-step $@ detach-all-policies $(ROLE_NAME) || true; \
+	alr-helper --report-step $@ delete-role $(ROLE_NAME) || true; \
+	alr-helper --report-step $@ delete-repo $(REPO_NAME) || true; \
+	alr-helper report-step $@ done ok
 
 ########################################################################
 # SNS Lambda Handler test

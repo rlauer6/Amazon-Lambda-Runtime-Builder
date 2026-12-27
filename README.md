@@ -408,8 +408,8 @@ To create one and make it active:
 
     CREATE_RULE_SET=true alr-builder build
 
-The builder does not change your DNS. When the build is done it shows the
-MX record to add. **An MX record redirects all mail for the domain**, so
+The builder does not change your DNS or look at it. When a build is done it
+always shows the MX record to add, even if you have added it. **An MX record redirects all mail for the domain**, so
 don't add it to a domain that already receives mail somewhere else. Use a
 subdomain instead.
 
@@ -770,8 +770,8 @@ Two mechanisms control the Lambda execution role's permissions:
 - **Inline custom policies**
 
     A `custom-policies.json` (`CUSTOM_POLICIES_FILE`) document, if
-    present, is applied as an inline role policy. Use this to scope
-    permissions to a specific bucket, queue, or topic ARN.
+    present, is applied as an inline role policy named `custom-policies`. Use
+    this to scope permissions to a specific bucket, queue, or topic ARN.
 
     Apply changes at any time with `make update-policies` (managed + inline),
     or `make update-managed-policies` / `make update-inline-policies`
@@ -792,6 +792,15 @@ Two mechanisms control the Lambda execution role's permissions:
             }
           ]
         }
+
+    To name the policy yourself, or to add more than one, use a list:
+
+        [
+          {
+            "PolicyName": "read-secrets",
+            "PolicyDocument": { "Version": "2012-10-17", "Statement": [ ... ] }
+          }
+        ]
 
 _Note:_ Receiving an event from a service does not automatically grant
 your handler permission to call that service's APIs. An S3 trigger allows
@@ -1156,7 +1165,9 @@ bucket policy permissions for projects that use this trigger. With
 `CREATE_RULE_SET=true` you also need `ses:CreateReceiptRuleSet` and
 `ses:SetActiveReceiptRuleSet`.
 - **Inline custom policies** (`custom-policies.json`):
-`iam:PutRolePolicy` (and `iam:DeleteRolePolicy` for teardown).
+`iam:PutRolePolicy` and `iam:GetRolePolicy`.
+- **Teardown**: `iam:DetachRolePolicy`, `iam:ListRolePolicies`,
+`iam:DeleteRolePolicy` and `iam:DeleteRole`.
 - **Reserved concurrency**: `lambda:PutFunctionConcurrency`.
 - **Full lifecycle / teardown**: broader `sqs:*`, `sns:*`, and
 `s3:*` operations (queue/subscription/notification deletion, attribute
