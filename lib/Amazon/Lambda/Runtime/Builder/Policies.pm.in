@@ -431,6 +431,7 @@ both queue-based triggers. Direct SQS needs no additional service policy.
     "eventbridge" : [],
     "sns"         : [],
     "s3-direct"   : [],
+    "ses-s3"      : [],
     "sqs"         : ["s3-sqs"],
     "s3-sqs"      : ["s3-sqs"]
   }
@@ -457,6 +458,7 @@ project can accept, extend, or override.
 
   "defaults" : {
     "s3-direct" : { "s3" : "ro" },
+    "ses-s3"    : { "s3" : "ro" },
     "s3-sqs"    : { "s3" : "ro", "sqs" : "ro" }
   }
 

@@ -195,6 +195,22 @@ sub _check_iam_permissions {
     ],
   };
 
+  # Only check for these if the project receives mail
+  my %config = $self->_read_lambda_env;
+
+  if ( ( $config{TRIGGER_TYPE} // q{} ) eq 'ses-s3' ) {
+    push @{ $permissions_needed->{S3} }, qw(s3:GetBucketPolicy s3:PutBucketPolicy);
+
+    $permissions_needed->{SES} = [
+      qw(
+        ses:DescribeActiveReceiptRuleSet
+        ses:CreateReceiptRule
+        ses:UpdateReceiptRule
+        ses:DeleteReceiptRule
+      )
+    ];
+  }
+
   my @permissions;
 
   my $iam_permissions_ok = $TRUE;

@@ -14,6 +14,7 @@
 * [OPTIONS](#options)
 * [CONFIGURATION](#configuration)
   * [Trigger types](#trigger-types)
+  * [Receiving mail](#receiving-mail)
   * [VPC configuration](#vpc-configuration)
   * [lambda.yml structure](#lambdayml-structure)
   * [config.mk](#configmk)
@@ -82,8 +83,8 @@ configuration, verifying the build environment, building and pushing
 container images, provisioning the Lambda function and trigger
 infrastructure, and tearing the deployment down again.
 
-Six trigger types are supported - `sqs`, `s3-sqs`, `s3-direct`,
-`eventbridge`, `sns`, and `alb` - selected with a single
+Seven trigger types are supported - `sqs`, `s3-sqs`, `s3-direct`,
+`ses-s3`, `eventbridge`, `sns`, and `alb` - selected with a single
 `TRIGGER_TYPE` value and provisioned by a single command,
 `alr-builder build`. See ["CONFIGURATION"](#configuration) and ["WORKFLOW"](#workflow).
 
@@ -148,6 +149,7 @@ Supported trigger types are:
     eventbridge
     sns
     s3-direct
+    ses-s3
     sqs
     s3-sqs
 
@@ -270,8 +272,9 @@ and reports three groups:
 not set. `image.handler` (`HANDLER_CLASS`) and `trigger.type`
 (`TRIGGER_TYPE`) are required for every trigger type. Each trigger type
 adds its own required values: `trigger.bucket` (`BUCKET_NAME`) for
-`s3-sqs` and `s3-direct`, `trigger.topic_name` (`TOPIC_NAME`) for
-`sns`, and `trigger.listener_arn` (`LISTENER_ARN`) for `alb`.
+`s3-sqs`, `s3-direct` and `ses-s3`, `trigger.recipients`
+(`SES_RECIPIENTS`) for `ses-s3`, `trigger.topic_name` (`TOPIC_NAME`)
+for `sns`, and `trigger.listener_arn` (`LISTENER_ARN`) for `alb`.
 - **Customized** - values present in `lambda.env` that differ from
 their `lambda-mapping.yml` default, or have no default at all.
 - **Using defaults** - values not set in `lambda.env`, and the
@@ -365,6 +368,9 @@ or S3 queue policy is required.
 a dead-letter queue and configurable reserved concurrency). The recommended
 pattern for serialized, at-least-once processing.
 - **s3-direct** - S3 bucket notifications invoking the Lambda directly.
+- **ses-s3** - mail received by SES. A receipt rule saves each message
+to the bucket and the bucket invokes the Lambda, so your handler receives
+an ordinary S3 event. See ["Receiving mail"](#receiving-mail).
 - **eventbridge** - an EventBridge scheduled rule.
 - **sns** - an SNS topic subscription.
 - **alb** - an Application Load Balancer listener rule forwarding a
@@ -376,6 +382,46 @@ rule is created on first deploy and modified in place when `path` or
 A Function URL with streaming responses is also available for any function
 (see `lambda-function-url` and `test-streaming` in ["MAKEFILE TARGETS"](#makefile-targets));
 it is independent of `TRIGGER_TYPE`.
+
+## Receiving mail
+
+The `ses-s3` trigger runs your Lambda for each message that SES receives:
+
+    trigger:
+      type: ses-s3
+      bucket: my-mail-bucket
+      prefix: incoming/
+      recipients:
+        - help@example.com
+
+A recipient may be an address, a domain, or a domain that starts with a
+dot, which matches its subdomains. There must be at least one, because an
+SES rule without recipients accepts mail for every verified domain.
+
+Before you build, verify the domain in SES, in a region where SES can
+receive mail.
+
+SES uses one receipt rule set at a time in each region. The builder adds
+its rule to the active rule set, after any rules that are already there,
+and changes nothing else in it. If no rule set is active the build stops.
+To create one and make it active:
+
+    CREATE_RULE_SET=true alr-builder build
+
+The builder does not change your DNS. When the build is done it shows the
+MX record to add. **An MX record redirects all mail for the domain**, so
+don't add it to a domain that already receives mail somewhere else. Use a
+subdomain instead.
+
+SES writes a message named `AMAZON_SES_SETUP_NOTIFICATION` to the bucket
+when the rule is created. It invokes your Lambda, which proves that
+everything after SES works, but it isn't mail, so your handler should skip
+it.
+
+Teardown deletes the receipt rule before anything else, so that mail is
+rejected rather than saved with nothing to process it. The rule set, the
+bucket and its policy are kept. If you change `rule_name`, delete the old
+rule yourself with `alr-helper delete-receipt-rule`.
 
 ## VPC configuration
 
@@ -438,7 +484,7 @@ Fields common to every trigger type:
     platform_image: ...    # optional platform layer image (PLATFORM_IMAGE)
     overlay: ...           # optional overlay image name (OVERLAY)
     trigger:
-      type: ...            # one of sqs, s3-sqs, s3-direct, eventbridge, sns, alb - required
+      type: ...            # one of sqs, s3-sqs, s3-direct, ses-s3, eventbridge, sns, alb - required
 
 Trigger-specific `trigger:` keys, by `type`:
 
@@ -471,6 +517,14 @@ Trigger-specific `trigger:` keys, by `type`:
       bucket: ...          # source S3 bucket (BUCKET_NAME) - required
       prefix: ...          # key prefix filter (KEY_PREFIX)
       event: ...           # S3 event type (S3_EVENT)
+
+    # ses-s3
+    trigger:
+      type: ses-s3
+      bucket: ...          # bucket that SES saves mail to (BUCKET_NAME) - required
+      prefix: ...          # key prefix (KEY_PREFIX)
+      recipients: [...]    # addresses or domains (SES_RECIPIENTS) - required
+      rule_name: ...       # receipt rule name (RECEIPT_RULE_NAME; default lambda.name)
 
     # eventbridge
     trigger:
@@ -558,7 +612,8 @@ introduce them.
 `lambda.yml` with `image.handler` and `trigger.type` set from the
 `app-name`/`trigger-type` you gave it. Fill in any trigger-specific
 required values it doesn't have a default for (e.g. `trigger.bucket` for
-`s3-sqs`/`s3-direct`, `trigger.topic_name` for `sns`,
+`s3-sqs`/`s3-direct`/`ses-s3`, `trigger.recipients` for `ses-s3`,
+`trigger.topic_name` for `sns`,
 `trigger.listener_arn` for `alb`), and adjust anything else - function
 name, memory, timeout, schedule, and so on - as needed. Run `alr-builder
 check-env-file` to confirm nothing required is still missing (see
@@ -761,7 +816,8 @@ types.
 
 - `TRIGGER_TYPE`
 
-    Event source pattern: `sqs`, `s3-sqs`, `s3-direct`, `eventbridge`, `sns`, or
+    Event source pattern: `sqs`, `s3-sqs`, `s3-direct`, `ses-s3`,
+    `eventbridge`, `sns`, or
     `alb`. Required for `lambda-pipeline`/`lambda-teardown`.
 
 - `REPO_NAME`
@@ -948,6 +1004,7 @@ teardown. `lambda-pipeline` dispatches to the right one based on
 
     lambda-sqs-pipeline          / lambda-sqs-teardown
     lambda-s3-pipeline           / lambda-s3-teardown
+    lambda-ses-pipeline          / lambda-ses-teardown
     lambda-eventbridge-pipeline  / lambda-eventbridge-teardown
     lambda-sns-pipeline          / lambda-sns-teardown
     lambda-alb-pipeline          / lambda-alb-teardown
@@ -1094,6 +1151,10 @@ corresponding feature is used:
 listener rules (`CreateTargetGroup`, `RegisterTargets`, `CreateRule`,
 `ModifyRule`, `DescribeTargetGroups`, `DescribeRules`, and their
 `Delete`/`Deregister` counterparts).
+- **Receiving mail** (`ses-s3`): `check` verifies the receipt rule and
+bucket policy permissions for projects that use this trigger. With
+`CREATE_RULE_SET=true` you also need `ses:CreateReceiptRuleSet` and
+`ses:SetActiveReceiptRuleSet`.
 - **Inline custom policies** (`custom-policies.json`):
 `iam:PutRolePolicy` (and `iam:DeleteRolePolicy` for teardown).
 - **Reserved concurrency**: `lambda:PutFunctionConcurrency`.

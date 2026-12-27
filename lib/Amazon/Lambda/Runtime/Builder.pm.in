@@ -13,7 +13,7 @@ use File::Basename qw(basename);
 use File::Path qw(make_path);
 use English qw(-no_match_vars);
 use JSON;
-use List::Util qw(max none pairs);
+use List::Util qw(max none pairs uniq);
 use POSIX qw(strftime);
 use Time::HiRes;
 
@@ -133,7 +133,33 @@ sub cmd_build_lambda {
   local $ENV{CREATE_BUCKET} = 'true'
     if $self->get_create_bucket;
 
-  return $self->_run_pipeline( 'lambda-pipeline', $self->get_args );
+  my $rc = $self->_run_pipeline( 'lambda-pipeline', $self->get_args );
+
+  if ( !$rc && ( $ENV{TRIGGER_TYPE} // q{} ) eq 'ses-s3' ) {
+    $self->_render_mx_records( split /\s*,\s*/xsm, $ENV{SES_RECIPIENTS} // q{} );
+  }
+
+  return $rc;
+}
+
+########################################################################
+# SES receives no mail until each domain has this record. We don't add it
+# because it redirects all of the domain's mail.
+########################################################################
+sub _render_mx_records {
+########################################################################
+  my ( $self, @recipients ) = @_;
+
+  # a recipient may be an address, a domain or a .domain (its subdomains)
+  my @domains = uniq map { lc s/\A(?:.*[@]|[.])//xsmr } @recipients;
+
+  printf "\nMX record required to receive mail\n";
+
+  foreach my $domain (@domains) {
+    printf "  %s  MX  10 inbound-smtp.%s.amazonaws.com\n", $domain, $ENV{REGION} // 'us-east-1';
+  }
+
+  return;
 }
 
 ########################################################################
@@ -174,6 +200,7 @@ sub _get_deployment {
     sqs         => \&_get_sqs_deployment,
     's3-sqs'    => \&_get_s3_sqs_deployment,
     's3-direct' => \&_get_s3_direct_deployment,
+    'ses-s3'    => \&_get_ses_s3_deployment,
   );
 
   die "ERROR: show-deployment does not yet support trigger type $trigger_type\n"
@@ -405,6 +432,45 @@ sub _get_s3_direct_deployment {
 }
 
 ########################################################################
+sub _get_ses_s3_deployment {
+########################################################################
+  my ( $self, $cache_dir ) = @_;
+
+  my $trigger = $self->_get_s3_direct_deployment($cache_dir);
+
+  my $cache = $self->_load_from_cache( $cache_dir, [qw(ses-rule-set text ses-receipt-rule json)] );
+  my $rule  = $cache->{'ses-receipt-rule'};
+
+  $trigger->{type}         = 'ses-s3';
+  $trigger->{receipt_rule} = {
+    name       => $rule->{Name},
+    rule_set   => $cache->{'ses-rule-set'},
+    enabled    => $rule->{Enabled},
+    recipients => $rule->{Recipients},
+  };
+
+  return $trigger;
+}
+
+########################################################################
+sub _render_ses_s3_deployment {
+########################################################################
+  my ( $self, $trigger ) = @_;
+
+  my $rule       = $trigger->{receipt_rule};
+  my @recipients = @{ $rule->{recipients} // [] };
+
+  printf "\nSES -> S3\n";
+  printf "  Recipients:   %s\n", join q{, }, @recipients;
+  printf "  Receipt rule: %s\n", $rule->{name};
+  printf "  Rule set:     %s\n", $rule->{rule_set};
+
+  $self->_render_s3_direct_deployment($trigger);
+
+  return $self->_render_mx_records(@recipients);
+}
+
+########################################################################
 sub _render_s3_direct_deployment {
 ########################################################################
   my ( $self, $trigger ) = @_;
@@ -470,6 +536,7 @@ sub _render_deployment {
     sqs         => \&_render_sqs_deployment,
     's3-sqs'    => \&_render_s3_sqs_deployment,
     's3-direct' => \&_render_s3_direct_deployment,
+    'ses-s3'    => \&_render_ses_s3_deployment,
   );
 
   die sprintf "ERROR: unsupported type %s\n", $trigger->{type}
@@ -966,8 +1033,8 @@ configuration, verifying the build environment, building and pushing
 container images, provisioning the Lambda function and trigger
 infrastructure, and tearing the deployment down again.
 
-Six trigger types are supported - C<sqs>, C<s3-sqs>, C<s3-direct>,
-C<eventbridge>, C<sns>, and C<alb> - selected with a single
+Seven trigger types are supported - C<sqs>, C<s3-sqs>, C<s3-direct>,
+C<ses-s3>, C<eventbridge>, C<sns>, and C<alb> - selected with a single
 C<TRIGGER_TYPE> value and provisioned by a single command,
 C<alr-builder build>. See L</CONFIGURATION> and L</WORKFLOW>.
 
@@ -1041,6 +1108,7 @@ Supported trigger types are:
   eventbridge
   sns
   s3-direct
+  ses-s3
   sqs
   s3-sqs
 
@@ -1171,8 +1239,9 @@ and reports three groups:
 not set. C<image.handler> (C<HANDLER_CLASS>) and C<trigger.type>
 (C<TRIGGER_TYPE>) are required for every trigger type. Each trigger type
 adds its own required values: C<trigger.bucket> (C<BUCKET_NAME>) for
-C<s3-sqs> and C<s3-direct>, C<trigger.topic_name> (C<TOPIC_NAME>) for
-C<sns>, and C<trigger.listener_arn> (C<LISTENER_ARN>) for C<alb>.
+C<s3-sqs>, C<s3-direct> and C<ses-s3>, C<trigger.recipients>
+(C<SES_RECIPIENTS>) for C<ses-s3>, C<trigger.topic_name> (C<TOPIC_NAME>)
+for C<sns>, and C<trigger.listener_arn> (C<LISTENER_ARN>) for C<alb>.
 
 =item * B<Customized> - values present in C<lambda.env> that differ from
 their C<lambda-mapping.yml> default, or have no default at all.
@@ -1284,6 +1353,10 @@ pattern for serialized, at-least-once processing.
 
 =item * B<s3-direct> - S3 bucket notifications invoking the Lambda directly.
 
+=item * B<ses-s3> - mail received by SES. A receipt rule saves each message
+to the bucket and the bucket invokes the Lambda, so your handler receives
+an ordinary S3 event. See L</Receiving mail>.
+
 =item * B<eventbridge> - an EventBridge scheduled rule.
 
 =item * B<sns> - an SNS topic subscription.
@@ -1299,6 +1372,46 @@ C<priority> change.
 A Function URL with streaming responses is also available for any function
 (see C<lambda-function-url> and C<test-streaming> in L</MAKEFILE TARGETS>);
 it is independent of C<TRIGGER_TYPE>.
+
+=head2 Receiving mail
+
+The C<ses-s3> trigger runs your Lambda for each message that SES receives:
+
+  trigger:
+    type: ses-s3
+    bucket: my-mail-bucket
+    prefix: incoming/
+    recipients:
+      - help@example.com
+
+A recipient may be an address, a domain, or a domain that starts with a
+dot, which matches its subdomains. There must be at least one, because an
+SES rule without recipients accepts mail for every verified domain.
+
+Before you build, verify the domain in SES, in a region where SES can
+receive mail.
+
+SES uses one receipt rule set at a time in each region. The builder adds
+its rule to the active rule set, after any rules that are already there,
+and changes nothing else in it. If no rule set is active the build stops.
+To create one and make it active:
+
+  CREATE_RULE_SET=true alr-builder build
+
+The builder does not change your DNS. When the build is done it shows the
+MX record to add. B<An MX record redirects all mail for the domain>, so
+don't add it to a domain that already receives mail somewhere else. Use a
+subdomain instead.
+
+SES writes a message named C<AMAZON_SES_SETUP_NOTIFICATION> to the bucket
+when the rule is created. It invokes your Lambda, which proves that
+everything after SES works, but it isn't mail, so your handler should skip
+it.
+
+Teardown deletes the receipt rule before anything else, so that mail is
+rejected rather than saved with nothing to process it. The rule set, the
+bucket and its policy are kept. If you change C<rule_name>, delete the old
+rule yourself with C<alr-helper delete-receipt-rule>.
 
 =head2 VPC configuration
 
@@ -1361,7 +1474,7 @@ Fields common to every trigger type:
   platform_image: ...    # optional platform layer image (PLATFORM_IMAGE)
   overlay: ...           # optional overlay image name (OVERLAY)
   trigger:
-    type: ...            # one of sqs, s3-sqs, s3-direct, eventbridge, sns, alb - required
+    type: ...            # one of sqs, s3-sqs, s3-direct, ses-s3, eventbridge, sns, alb - required
 
 Trigger-specific C<trigger:> keys, by C<type>:
 
@@ -1394,6 +1507,14 @@ Trigger-specific C<trigger:> keys, by C<type>:
     bucket: ...          # source S3 bucket (BUCKET_NAME) - required
     prefix: ...          # key prefix filter (KEY_PREFIX)
     event: ...           # S3 event type (S3_EVENT)
+
+  # ses-s3
+  trigger:
+    type: ses-s3
+    bucket: ...          # bucket that SES saves mail to (BUCKET_NAME) - required
+    prefix: ...          # key prefix (KEY_PREFIX)
+    recipients: [...]    # addresses or domains (SES_RECIPIENTS) - required
+    rule_name: ...       # receipt rule name (RECEIPT_RULE_NAME; default lambda.name)
 
   # eventbridge
   trigger:
@@ -1492,7 +1613,8 @@ B<Configure the Lambda> - C<alr-builder install> already wrote a
 C<lambda.yml> with C<image.handler> and C<trigger.type> set from the
 C<app-name>/C<trigger-type> you gave it. Fill in any trigger-specific
 required values it doesn't have a default for (e.g. C<trigger.bucket> for
-C<s3-sqs>/C<s3-direct>, C<trigger.topic_name> for C<sns>,
+C<s3-sqs>/C<s3-direct>/C<ses-s3>, C<trigger.recipients> for C<ses-s3>,
+C<trigger.topic_name> for C<sns>,
 C<trigger.listener_arn> for C<alb>), and adjust anything else - function
 name, memory, timeout, schedule, and so on - as needed. Run C<alr-builder
 check-env-file> to confirm nothing required is still missing (see
@@ -1732,7 +1854,8 @@ Required - the build errors if unset.
 
 =item C<TRIGGER_TYPE>
 
-Event source pattern: C<sqs>, C<s3-sqs>, C<s3-direct>, C<eventbridge>, C<sns>, or
+Event source pattern: C<sqs>, C<s3-sqs>, C<s3-direct>, C<ses-s3>,
+C<eventbridge>, C<sns>, or
 C<alb>. Required for C<lambda-pipeline>/C<lambda-teardown>.
 
 =item C<REPO_NAME>
@@ -1941,6 +2064,7 @@ C<TRIGGER_TYPE>; run one directly only if you want to bypass the dispatch.
 
   lambda-sqs-pipeline          / lambda-sqs-teardown
   lambda-s3-pipeline           / lambda-s3-teardown
+  lambda-ses-pipeline          / lambda-ses-teardown
   lambda-eventbridge-pipeline  / lambda-eventbridge-teardown
   lambda-sns-pipeline          / lambda-sns-teardown
   lambda-alb-pipeline          / lambda-alb-teardown
@@ -2098,6 +2222,11 @@ C<logs:DeleteLogGroup>, C<logs:DeleteRetentionPolicy>.
 listener rules (C<CreateTargetGroup>, C<RegisterTargets>, C<CreateRule>,
 C<ModifyRule>, C<DescribeTargetGroups>, C<DescribeRules>, and their
 C<Delete>/C<Deregister> counterparts).
+
+=item * B<Receiving mail> (C<ses-s3>): C<check> verifies the receipt rule and
+bucket policy permissions for projects that use this trigger. With
+C<CREATE_RULE_SET=true> you also need C<ses:CreateReceiptRuleSet> and
+C<ses:SetActiveReceiptRuleSet>.
 
 =item * B<Inline custom policies> (C<custom-policies.json>):
 C<iam:PutRolePolicy> (and C<iam:DeleteRolePolicy> for teardown).

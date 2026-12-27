@@ -338,13 +338,15 @@ else ifneq ($(filter s3-sqs sqs,$(TRIGGER_TYPE)),)
 	$(MAKE) lambda-sqs-pipeline
 else ifeq ($(TRIGGER_TYPE),s3-direct)
 	$(MAKE) lambda-s3-pipeline
+else ifeq ($(TRIGGER_TYPE),ses-s3)
+	$(MAKE) lambda-ses-pipeline
 else ifeq ($(TRIGGER_TYPE),sns)
 	$(MAKE) lambda-sns-pipeline
 else ifeq ($(TRIGGER_TYPE),alb)
 	$(MAKE) lambda-alb-pipeline
 else
 	$(error Unknown or unset TRIGGER_TYPE: '$(TRIGGER_TYPE)'. \
-	  Set TRIGGER_TYPE in lambda.env to one of: s3-sqs, sqs, eventbridge, s3-direct, sns, alb)
+	  Set TRIGGER_TYPE in lambda.env to one of: s3-sqs, sqs, eventbridge, s3-direct, ses-s3, sns, alb)
 endif
 ifneq ($(OVERLAY),)
 	$(MAKE) overlay
@@ -369,13 +371,15 @@ else ifneq ($(filter s3-sqs sqs,$(TRIGGER_TYPE)),)
 	$(MAKE) lambda-sqs-teardown
 else ifeq ($(TRIGGER_TYPE),s3-direct)
 	$(MAKE) lambda-s3-teardown
+else ifeq ($(TRIGGER_TYPE),ses-s3)
+	$(MAKE) lambda-ses-teardown
 else ifeq ($(TRIGGER_TYPE),sns)
 	$(MAKE) lambda-sns-teardown
 else ifeq ($(TRIGGER_TYPE),alb)
 	$(MAKE) lambda-alb-teardown
 else
 	$(error Unknown or unset TRIGGER_TYPE: '$(TRIGGER_TYPE)'. \
-	  Set TRIGGER_TYPE in lambda.env to one of: s3-sqs, sqs, eventbridge, s3-direct, sns, alb)
+	  Set TRIGGER_TYPE in lambda.env to one of: s3-sqs, sqs, eventbridge, s3-direct, ses-s3, sns, alb)
 endif
 ifneq ($(OVERLAY),)
 	$(MAKE) overlay-teardown
@@ -418,6 +422,12 @@ include $(FRAMEWORK_DIR)/eventbridge.mk
 ########################################################################
 include $(FRAMEWORK_DIR)/s3.mk
 
+########################################################################
+# SES
+#   make lambda-ses-pipeline BUCKET_NAME=some-bucket SES_RECIPIENTS=me@example.com
+########################################################################
+include $(FRAMEWORK_DIR)/ses.mk
+
 include $(FRAMEWORK_DIR)/alb.mk
 
 include $(FRAMEWORK_DIR)/log-group.mk
@@ -459,6 +469,9 @@ CLEANFILES = \
     $(CACHE_DIR)/lambda-sns-trigger \
     $(CACHE_DIR)/sqs-queue \
     $(CACHE_DIR)/s3-bucket \
+    $(CACHE_DIR)/ses-rule-set \
+    $(CACHE_DIR)/ses-bucket-policy \
+    $(CACHE_DIR)/ses-receipt-rule \
     $(CACHE_DIR)/sqs-dlq \
     $(CACHE_DIR)/sqs-queue-policy \
     $(CACHE_DIR)/sqs-queue-redrive \

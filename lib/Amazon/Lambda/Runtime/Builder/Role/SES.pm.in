@@ -6,6 +6,10 @@ use warnings;
 use CLI::Simple::Constants qw(:booleans);
 use English qw(-no_match_vars);
 use List::Util qw(any);
+use Scalar::Util qw(blessed reftype);
+
+use Readonly;
+Readonly::Scalar our $MAX_ATTEMPTS => 5;
 
 use Role::Tiny;
 
@@ -32,20 +36,64 @@ use Role::Tiny;
 }
 
 ########################################################################
-# SES uses one receipt rule set per region at a time. We only ever work
-# with the active one and never activate, replace or delete a rule set,
-# because it may hold rules that belong to other applications.
+# SES uses one receipt rule set per region at a time. We always work with
+# the active one and never replace or delete it, because it may hold rules
+# that belong to other applications.
 ########################################################################
 sub _ses_active_rule_set {
 ########################################################################
   my ($self) = @_;
 
-  my $rsp = $self->_ses->DescribeActiveReceiptRuleSet( {} );
+  my $rsp = $self->_ses_describe_active_rule_set;
 
   return
     if !ref $rsp || !$rsp->{Metadata} || !$rsp->{Metadata}->{Name};
 
   return { name => $rsp->{Metadata}->{Name}, rules => $rsp->{Rules} // [] };
+}
+
+########################################################################
+# AWS allows this call only once per second and a build makes several.
+########################################################################
+sub _ses_describe_active_rule_set {
+########################################################################
+  my ($self) = @_;
+
+  foreach my $attempt ( 1 .. $MAX_ATTEMPTS ) {
+    my $rsp = eval { return $self->_ses->DescribeActiveReceiptRuleSet( {} ); };
+
+    my $err = $EVAL_ERROR;
+
+    return $rsp
+      if !$err;
+
+    die $err
+      if $attempt == $MAX_ATTEMPTS || !$self->_ses_is_throttled($err);
+
+    $self->_ses_wait;
+  }
+
+  return;
+}
+
+########################################################################
+sub _ses_wait { return sleep 1; }
+########################################################################
+
+########################################################################
+sub _ses_is_throttled {
+########################################################################
+  my ( $self, $err ) = @_;
+
+  return $FALSE
+    if !blessed $err || !$err->can('get_response');
+
+  my $rsp = $err->get_response;
+
+  return $FALSE
+    if !ref $rsp || reftype($rsp) ne 'HASH' || !ref $rsp->{Error};
+
+  return ( $rsp->{Error}->{Code} // q{} ) =~ /\AThrottling/xsm ? $TRUE : $FALSE;
 }
 
 ########################################################################
@@ -110,6 +158,30 @@ sub cmd_ses_get_active_rule_set {
   };
 
   return $self->_handle_response($name);
+}
+
+########################################################################
+sub cmd_ses_create_rule_set {
+########################################################################
+  my ($self) = @_;
+
+  my ($name) = $self->get_args;
+
+  die "ERROR: usage: create-rule-set rule-set-name\n"
+    if !$name;
+
+  my $rsp = eval {
+    my $rule_set = $self->_ses_active_rule_set;
+
+    die sprintf "ERROR: receipt rule set %s is already active - not replacing it\n", $rule_set->{name}
+      if $rule_set;
+
+    $self->_ses->CreateReceiptRuleSet( { RuleSetName => $name } );
+
+    return $self->_ses->SetActiveReceiptRuleSet( { RuleSetName => $name } );
+  };
+
+  return $self->_handle_response($rsp);
 }
 
 ########################################################################

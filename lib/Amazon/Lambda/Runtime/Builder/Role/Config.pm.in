@@ -263,7 +263,7 @@ sub _generate_lambda_env {
     next if $entry->{omit_if_false} && !$value;
 
     if ( $entry->{list} ) {
-      $value = join q{,}, @{$value};
+      $value = join q{,}, ref $value ? @{$value} : $value;
     }
 
     my ($section) = split /[.]/xsm, $path;
@@ -406,6 +406,15 @@ sub _validate_constraints {
     'eventbridge' => sub {return},  # no constraints (or add SCHEDULE check)
     'sns'         => sub {return},  # no constraints (or add TOPIC_NAME check)
     's3-direct'   => sub {return},  # no constraints (or add BUCKET check)
+    'ses-s3'      => sub {
+      my ($provided) = @_;
+
+      if ( ( $provided->{SES_RECIPIENTS} // q{} ) !~ /[^\s,]/xsm ) {
+        push @warnings, 'SES_RECIPIENTS is empty - SES needs at least one address or domain';
+      }
+
+      return;
+    },
   );
 
   $check{'s3-sqs'} = $check{sqs};

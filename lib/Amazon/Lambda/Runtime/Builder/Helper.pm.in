@@ -476,6 +476,7 @@ sub main {
     'create-receipt-rule'              => \&cmd_ses_create_receipt_rule,
     'create-repository'                => \&cmd_ecr_create_repository,
     'create-role'                      => \&cmd_iam_create_role,
+    'create-rule-set'                  => \&cmd_ses_create_rule_set,
     'create-topic'                     => \&cmd_sns_create_topic,
     'delete-alb-listener-rule'         => \&cmd_elbv2_delete_alb_listener_rule,
     'delete-bucket'                    => \&cmd_s3_delete_bucket,
@@ -1074,7 +1075,7 @@ when the rule is created.
 =head3 SES Functions
 
 These commands work with the receipt rule set that is active in the
-region. They never create, activate or delete a rule set.
+region. They never replace or delete it.
 
 =over 4
 
@@ -1084,6 +1085,11 @@ region. They never create, activate or delete a rule set.
 bucket, with spam and virus scanning on. A new rule goes after the existing
 rules. If the rule exists it is updated, but only if saving mail to that
 bucket is all that it does.
+
+=item B<create-rule-set> I<rule-set-name>
+
+[write] Create a receipt rule set and make it active. Fails if any rule
+set is already active.
 
 =item B<delete-receipt-rule> I<rule-name> I<bucket-name>
 

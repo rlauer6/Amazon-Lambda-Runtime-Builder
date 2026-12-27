@@ -1,4 +1,32 @@
-Sun Dec 27 16:40:31 2026  Rob Lauer  <rclauer@gmail.com>
+Sun Dec 27 17:04:40 2026  Rob Lauer  <rclauer@gmail.com>
+
+	[1.8.0-1]:
+	* share/ses.mk, share/lambda-ses-s3.yaml.tmpl, share/payload-ses-s3.json: new
+	* share/Makefile.mk, share/builder.mk, share/help.mk
+	- ses-s3 pipeline and teardown
+	* share/lambda-mapping.yml
+	- ses-s3, trigger.recipients, trigger.rule_name
+	* share/policies.json, share/MANIFEST.json, share/Handler.pm.tmpl, buildspec.yml
+	- likewise
+
+	[code]:
+	* lib/Amazon/Lambda/Runtime/Builder.pm.in
+	- pod
+	(cmd_build_lambda): show MX record for ses-s3
+	(_render_mx_records, _get_ses_s3_deployment, _render_ses_s3_deployment): new
+	* lib/Amazon/Lambda/Runtime/Builder/Role/SES.pm.in
+	(cmd_ses_create_rule_set): new
+	(_ses_describe_active_rule_set): new - retry if throttled
+	* lib/Amazon/Lambda/Runtime/Builder/Role/Config.pm.in
+	- ses-s3 constraints, a list may be a single value
+	* lib/Amazon/Lambda/Runtime/Builder/Role/CheckDeps.pm.in
+	- check SES permissions for ses-s3
+	* lib/Amazon/Lambda/Runtime/Builder/Helper.pm.in: create-rule-set
+	* lib/Amazon/Lambda/Runtime/Builder/Policies.pm.in, GETTING-STARTED.md: docs
+
+	[tests]:
+	* t/ses-trigger.t: new
+	* t/ses.t: rule sets, throttling
 
 	[1.8.0]:
 	* VERSION: bump

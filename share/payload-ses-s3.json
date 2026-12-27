@@ -1,0 +1,12 @@
+{
+  "Records": [
+    {
+      "eventSource": "aws:s3",
+      "eventName": "ObjectCreated:Put",
+      "s3": {
+        "bucket": { "name": "my-mail-bucket" },
+        "object": { "key": "incoming/AMAZON_SES_SETUP_NOTIFICATION", "size": 645 }
+      }
+    }
+  ]
+}

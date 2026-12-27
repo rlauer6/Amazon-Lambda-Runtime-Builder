@@ -14,6 +14,7 @@
         "lambda-eventbridge.yaml.tmpl",
         "lambda-s3-direct.yaml.tmpl",
         "lambda-s3-sqs.yaml.tmpl",
+        "lambda-ses-s3.yaml.tmpl",
         "lambda-sqs.yaml.tmpl",
         "lambda-sns.yaml.tmpl"
     ],

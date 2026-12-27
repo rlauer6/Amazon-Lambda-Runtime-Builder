@@ -1,4 +1,4 @@
-version: 1.7
+version: 1.8
 
 # trigger.type values this version of lambda-mapping.yml understands.
 # generate-yaml/init() validate lambda.yaml's trigger.type against this
@@ -7,6 +7,7 @@ trigger_types:
   - s3-sqs
   - sqs
   - s3-direct
+  - ses-s3
   - eventbridge
   - sns
   - alb
@@ -83,12 +84,14 @@ mapping:
     applies_to:
       - s3-sqs
       - s3-direct
+      - ses-s3
 
   - yaml: trigger.prefix
     env: KEY_PREFIX
     applies_to:
       - s3-sqs
       - s3-direct
+      - ses-s3
 
   - yaml: trigger.event
     env: S3_EVENT
@@ -96,6 +99,20 @@ mapping:
     applies_to:
       - s3-sqs
       - s3-direct
+      - ses-s3
+
+  - yaml: trigger.recipients
+    env: SES_RECIPIENTS
+    list: true
+    required: true
+    applies_to:
+      - ses-s3
+
+  - yaml: trigger.rule_name
+    env: RECEIPT_RULE_NAME
+    default: @FUNCTION_NAME@
+    applies_to:
+      - ses-s3
 
   - yaml: trigger.queue.name
     env: QUEUE_NAME

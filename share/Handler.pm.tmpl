@@ -15,6 +15,7 @@ use Amazon::Lambda::Runtime::Event qw(:all);
 @s3-sqs@__PACKAGE__->register_event_handler( $EVENT_SQS => '@module_name@::Event::SQS' );
 @sns@__PACKAGE__->register_event_handler( $EVENT_SNS => '@module_name@::Event::SNS' );
 @s3-direct@__PACKAGE__->register_event_handler( $EVENT_S3 => '@module_name@::Event::S3' );
+@ses-s3@__PACKAGE__->register_event_handler( $EVENT_S3 => '@module_name@::Event::S3' );
 @eventbridge@__PACKAGE__->register_event_handler( $EVENT_EVENTBRIDGE => '@module_name@::Event::EventBridge' );
 
 ########################################################################

@@ -1,0 +1,11 @@
+version: 1.8.0
+image:
+  handler: @module_name@
+lambda:
+  name: @project_name@
+trigger:
+  type: ses-s3
+  bucket: @bucket_name@
+  prefix: incoming/
+  recipients:
+    - help@example.com

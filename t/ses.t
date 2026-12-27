@@ -9,11 +9,25 @@ use Test::More;
 package Local::SES;
 ########################################################################
 
-sub DescribeActiveReceiptRuleSet { return $_[0]->{active}; }
+sub DescribeActiveReceiptRuleSet {
+  my ($self) = @_;
+
+  ++$self->{describes};
+
+  my $err = shift @{ $self->{errors} // [] };
+
+  die $err
+    if $err;
+
+  return $self->{active};
+}
 
 sub CreateReceiptRule { return $_[0]->_record( create => $_[1] ); }
 sub UpdateReceiptRule { return $_[0]->_record( update => $_[1] ); }
 sub DeleteReceiptRule { return $_[0]->_record( delete => $_[1] ); }
+
+sub CreateReceiptRuleSet    { return $_[0]->_record( create_set   => $_[1] ); }
+sub SetActiveReceiptRuleSet { return $_[0]->_record( activate_set => $_[1] ); }
 
 sub _record {
   my ( $self, $name, $request ) = @_;
@@ -22,6 +36,13 @@ sub _record {
 
   return {};
 }
+
+########################################################################
+package Local::Error;
+########################################################################
+
+sub new { return bless { response => { Error => { Code => $_[1] } } }, $_[0]; }
+sub get_response { return $_[0]->{response}; }
 
 ########################################################################
 package Local::S3;
@@ -52,6 +73,7 @@ sub cmd_report_step  { return $_[0]->{reported} = $_[3]; }
 sub _ses             { return $_[0]->{ses}; }
 sub _s3              { return $_[0]->{s3}; }
 sub _sts_get_account { return '123456789012'; }
+sub _ses_wait        { return ++$_[0]->{waits}; }
 
 sub _handle_response {
   my ( $self, $response ) = @_;
@@ -116,6 +138,47 @@ subtest 'active rule set' => sub {
   eval { run( $helper, 'cmd_ses_create_receipt_rule', $RULE, $BUCKET, 'recipients:help@example.com' ); };
   like( $EVAL_ERROR, qr/no active SES receipt rule set in us-east-1/, 'cannot create a rule without one' );
   ok( !$helper->{ses}->{create}, 'nothing created' );
+
+  done_testing;
+};
+
+########################################################################
+subtest 'throttling' => sub {
+########################################################################
+  my $helper = helper();
+  $helper->{ses}->{errors} = [ map { Local::Error->new('Throttling') } 1 .. 2 ];
+  is( run( $helper, 'cmd_ses_get_active_rule_set' ), 'inbound', 'throttled call is tried again' );
+  is( $helper->{waits}, 2, 'waits between attempts' );
+
+  $helper = helper();
+  $helper->{ses}->{errors} = [ map { Local::Error->new('Throttling') } 1 .. 9 ];
+  eval { run( $helper, 'cmd_ses_get_active_rule_set' ); };
+  ok( $EVAL_ERROR, 'gives up' );
+  is( $helper->{ses}->{describes}, 5, 'after 5 attempts' );
+
+  foreach my $err ( Local::Error->new('AccessDenied'), "some other error\n" ) {
+    $helper = helper();
+    $helper->{ses}->{errors} = [$err];
+    eval { run( $helper, 'cmd_ses_get_active_rule_set' ); };
+    is( $EVAL_ERROR, $err, 'other errors are passed on' );
+    is( $helper->{ses}->{describes}, 1, 'and not tried again' );
+  }
+
+  done_testing;
+};
+
+########################################################################
+subtest 'create a rule set' => sub {
+########################################################################
+  my $helper = helper();
+  eval { run( $helper, 'cmd_ses_create_rule_set', 'mine' ); };
+  like( $EVAL_ERROR, qr/inbound is already active/, 'an active rule set is not replaced' );
+  ok( !$helper->{ses}->{create_set} && !$helper->{ses}->{activate_set}, 'nothing changed' );
+
+  $helper->{ses}->{active} = {};
+  run( $helper, 'cmd_ses_create_rule_set', 'mine' );
+  is_deeply( $helper->{ses}->{create_set},   { RuleSetName => 'mine' }, 'created' );
+  is_deeply( $helper->{ses}->{activate_set}, { RuleSetName => 'mine' }, 'made active' );
 
   done_testing;
 };

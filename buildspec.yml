@@ -35,17 +35,20 @@ extra-files:
       - share/payload-sqs.json
       - share/payload-eventbridge.json
       - share/payload-s3-direct.json
+      - share/payload-ses-s3.json
       - share/payload-alb.json
       - share/payload.json
       - share/policies.json
       - share/help.mk
       - share/s3.mk
+      - share/ses.mk
       - share/sns.mk
       - share/sqs.mk
       - share/streaming.mk
       - share/lambda-alb.yaml.tmpl
       - share/lambda-eventbridge.yaml.tmpl
       - share/lambda-s3-direct.yaml.tmpl
+      - share/lambda-ses-s3.yaml.tmpl
       - share/lambda-sns.yaml.tmpl
       - share/lambda-s3-sqs.yaml.tmpl
       - share/lambda-sqs.yaml.tmpl

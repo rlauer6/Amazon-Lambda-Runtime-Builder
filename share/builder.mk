@@ -49,6 +49,12 @@ lambda-s3-pipeline:
 lambda-s3-teardown:
 	$(MAKE) -f $(ALR_BUILDER) lambda-s3-teardown
 
+lambda-ses-pipeline:
+	$(MAKE) -f $(ALR_BUILDER) lambda-ses-pipeline
+
+lambda-ses-teardown:
+	$(MAKE) -f $(ALR_BUILDER) lambda-ses-teardown
+
 lambda-sns-pipeline:
 	$(MAKE) -f $(ALR_BUILDER) lambda-sns-pipeline
 

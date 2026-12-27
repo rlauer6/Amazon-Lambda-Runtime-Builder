@@ -135,7 +135,7 @@ on files becomes an S3 trigger, a cron job becomes an EventBridge
 schedule, a topic fan-out becomes SNS, and an HTTP path on a load
 balancer becomes ALB. You choose one with a single value,
 `TRIGGER_TYPE`, and ALRB wires the AWS side of it to your
-function. Section 8 takes the six types one at a time.
+function. Section 8 takes the seven types one at a time.
 
 Between "a container image on your laptop" and "a running function
 wired to an event source" sits a short list of AWS resources, and it
@@ -840,7 +840,7 @@ place (it may have other subscribers), and an ALB is never touched
 (you brought your own). What each teardown removes is noted per type
 below.
 
-The six types, roughly in order of how much they ask of you:
+The seven types, roughly in order of how much they ask of you:
 
 **`eventbridge` — the scheduled job.** The replacement for cron. You
 give it a schedule and it invokes your function on that cadence; your
@@ -883,6 +883,33 @@ notification to call the function directly on matching
 events. Teardown removes the notification and the invoke permission
 and deletes the function, role, and repository — but leaves the bucket
 and its contents.
+
+**`ses-s3` — the mail handler.** The replacement for a `procmail` rule or
+a script that polls a mailbox. SES receives the mail, saves each message
+to a bucket, and the bucket calls your function. Your handler implements
+`on_s3_event`, just as for `s3-direct`, and reads the raw message from
+the bucket.
+
+```yaml
+image:
+  handler: MyHandler
+trigger:
+  type: ses-s3
+  bucket: my-mail-bucket         # required
+  prefix: incoming/              # optional
+  recipients:                    # required: addresses or domains
+    - help@example.com
+```
+
+The pipeline does what `s3-direct` does, then allows SES to write to the
+bucket and adds a receipt rule to your active SES rule set. If you don't
+have one, build with `CREATE_RULE_SET=true`. The domain must be verified
+in SES first. When the build is done it shows the MX record that your
+domain needs. That record redirects *all* mail for the domain, so use a
+subdomain if the domain already receives mail somewhere else. Your handler
+should skip the object named `AMAZON_SES_SETUP_NOTIFICATION`, which SES
+writes when the rule is created. Teardown deletes the rule first, then
+does the `s3-direct` teardown.
 
 **Private networking (all trigger types).** To reach private resources,
 configure existing network resources under `lambda.vpc`:
@@ -1017,7 +1044,7 @@ certificate, so a real deployment needs a custom domain, and the
 response `statusCode` must be a JSON integer — are covered in
 Troubleshooting.)
 
-A note that spans all six: the Function URL streaming path from
+A note that spans all seven: the Function URL streaming path from
 Section 6 is independent of `trigger.type`. Any function can expose a
 streaming HTTP endpoint via `lambda-function-url` regardless of which
 of these triggers (if any) it also carries.
@@ -1799,6 +1826,7 @@ message, not an error.)
 |---|---|
 | `lambda-eventbridge-pipeline` / `-teardown` | `eventbridge` |
 | `lambda-s3-pipeline` / `-teardown` | `s3-direct` |
+| `lambda-ses-pipeline` / `-teardown` | `ses-s3` |
 | `lambda-sqs-pipeline` / `-teardown` | `sqs`, `s3-sqs` |
 | `lambda-sns-pipeline` / `-teardown` | `sns` |
 | `lambda-alb-pipeline` / `-teardown` | `alb` |
@@ -1849,9 +1877,11 @@ every type.
 | `platform_image` | `PLATFORM_IMAGE` | — | | all |
 | `overlay` | `OVERLAY` | — | | all |
 | `log_retention` | `LOG_RETENTION` | `1` | | all |
-| `trigger.bucket` | `BUCKET_NAME` | — | ✔ | s3-sqs, s3-direct |
-| `trigger.prefix` | `KEY_PREFIX` | — | | s3-sqs, s3-direct |
-| `trigger.event` | `S3_EVENT` | `s3:ObjectCreated:*` | | s3-sqs, s3-direct |
+| `trigger.bucket` | `BUCKET_NAME` | — | ✔ | s3-sqs, s3-direct, ses-s3 |
+| `trigger.prefix` | `KEY_PREFIX` | — | | s3-sqs, s3-direct, ses-s3 |
+| `trigger.event` | `S3_EVENT` | `s3:ObjectCreated:*` | | s3-sqs, s3-direct, ses-s3 |
+| `trigger.recipients` | `SES_RECIPIENTS` | — | ✔ | ses-s3 |
+| `trigger.rule_name` | `RECEIPT_RULE_NAME` | `$(FUNCTION_NAME)` | | ses-s3 |
 | `trigger.queue.name` | `QUEUE_NAME` | `lambda-runtime` | | sqs, s3-sqs |
 | `trigger.queue.batch_size` | `BATCH_SIZE` | `1` | | sqs, s3-sqs |
 | `trigger.queue.visibility_timeout` | `VISIBILITY_TIMEOUT` | `360` | | sqs, s3-sqs |
