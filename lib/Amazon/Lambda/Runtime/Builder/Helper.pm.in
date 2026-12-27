@@ -22,6 +22,7 @@ with 'Amazon::Lambda::Runtime::Builder::Role::IAM';
 with 'Amazon::Lambda::Runtime::Builder::Role::Lambda';
 with 'Amazon::Lambda::Runtime::Builder::Role::Logs';
 with 'Amazon::Lambda::Runtime::Builder::Role::S3';
+with 'Amazon::Lambda::Runtime::Builder::Role::SES';
 with 'Amazon::Lambda::Runtime::Builder::Role::SQS';
 with 'Amazon::Lambda::Runtime::Builder::Role::SNS';
 with 'Amazon::Lambda::Runtime::Builder::Role::STS';
@@ -472,6 +473,7 @@ sub main {
     'create-invalidation'              => \&cmd_cloudfront_create_invalidation,
     'create-log-group'                 => \&cmd_logs_create_log_group,
     'create-queue'                     => \&cmd_sqs_create_queue,
+    'create-receipt-rule'              => \&cmd_ses_create_receipt_rule,
     'create-repository'                => \&cmd_ecr_create_repository,
     'create-role'                      => \&cmd_iam_create_role,
     'create-topic'                     => \&cmd_sns_create_topic,
@@ -483,6 +485,7 @@ sub main {
     'delete-function-url-config'       => \&cmd_lambda_delete_function_url_config,
     'delete-log-group'                 => \&cmd_logs_delete_log_group,
     'delete-queue'                     => \&cmd_sqs_delete_queue,
+    'delete-receipt-rule'              => \&cmd_ses_delete_receipt_rule,
     'delete-repo'                      => \&cmd_ecr_delete_repository,
     'delete-repo-policy'               => \&cmd_ecr_delete_repository_policy,
     'delete-retention-policy'          => \&cmd_logs_delete_retention_policy,
@@ -503,10 +506,12 @@ sub main {
     'disable-rule'                     => \&cmd_eventbridge_disable_rule,
     'ecr-login'                        => \&cmd_ecr_login,
     'enable-rule'                      => \&cmd_eventbridge_enable_rule,
+    'get-active-rule-set'              => \&cmd_ses_get_active_rule_set,
     'get-alb-target-group'             => \&cmd_elbv2_get_alb_target_group,
     'get-account'                      => \&cmd_sts_get_account,
     'get-alb-listener-rule'            => \&cmd_elbv2_get_alb_target_group,
     'get-bucket-notification'          => \&cmd_s3_get_bucket_notification_configuration,
+    'get-bucket-policy'                => \&cmd_s3_get_bucket_policy,
     'get-function'                     => \&cmd_lambda_get_function,
     'get-function-arn'                 => \&cmd_lambda_get_function_arn,
     'get-function-concurrency'         => \&cmd_lambda_get_function_concurrency,
@@ -519,6 +524,7 @@ sub main {
     'get-queue-arn'                    => \&cmd_sqs_get_queue_arn,
     'get-queue-attributes'             => \&cmd_sqs_get_queue_attributes,
     'get-queue-policy'                 => \&cmd_sqs_get_queue_policy,
+    'get-receipt-rule'                 => \&cmd_ses_get_receipt_rule,
     'get-role'                         => \&cmd_iam_get_role,
     'get-topic'                        => \&cmd_sns_get_topic_attributes,
     'get-subscription'                 => \&cmd_sns_get_subscription,
@@ -546,6 +552,7 @@ sub main {
     'remove-bucket-notification'       => \&cmd_s3_remove_bucket_notification_configuration,
     'remove-permission'                => \&cmd_lambda_remove_permission,
     'report-step'                      => \&cmd_report_step,
+    'set-bucket-ses-policy'            => \&cmd_s3_set_bucket_ses_policy,
     'set-queue-bucket-policy'          => \&cmd_sqs_set_queue_bucket_policy,
     'set-queue-redrive-policy'         => \&cmd_sqs_set_queue_redrive_policy,
     'subscribe'                        => \&cmd_sns_subscribe,
@@ -1038,6 +1045,10 @@ configure prerequisites), to stdout or to C<--output>.
 
 [read] Show a bucket's notification configuration.
 
+=item B<get-bucket-policy> I<bucket-name>
+
+[read] Show a bucket's policy. Prints nothing if the bucket has none.
+
 =item B<list-buckets> [I<bucket-name>]
 
 [read] List buckets, or check for one by name.
@@ -1049,6 +1060,45 @@ configure prerequisites), to stdout or to C<--output>.
 =item B<remove-bucket-notification> I<bucket-name>
 
 [write] Clear a bucket's notification configuration.
+
+=item B<set-bucket-ses-policy> I<bucket-name> I<rule-name> [I<prefix>]
+
+[write] Allow one SES receipt rule, in the active rule set, to save
+messages to the bucket. Adds or replaces only the statement for that rule
+and keeps the rest of the bucket's policy. Run this before
+C<create-receipt-rule>, because SES checks that it can write to the bucket
+when the rule is created.
+
+=back
+
+=head3 SES Functions
+
+These commands work with the receipt rule set that is active in the
+region. They never create, activate or delete a rule set.
+
+=over 4
+
+=item B<create-receipt-rule> I<rule-name> I<bucket-name> C<recipients:>I<address>[,I<address>...] [C<prefix:>I<prefix>]
+
+[write] Create a receipt rule that saves mail for the recipients to the
+bucket, with spam and virus scanning on. A new rule goes after the existing
+rules. If the rule exists it is updated, but only if saving mail to that
+bucket is all that it does.
+
+=item B<delete-receipt-rule> I<rule-name> I<bucket-name>
+
+[write] Delete a receipt rule, but only if saving mail to that bucket is
+all that it does.
+
+=item B<get-active-rule-set>
+
+[read] Print the name of the active receipt rule set. Prints nothing if
+there is none.
+
+=item B<get-receipt-rule> I<rule-name>
+
+[read] Show a rule in the active rule set. Prints nothing if it does not
+exist.
 
 =back
 

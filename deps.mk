@@ -14,6 +14,7 @@
     ./lib/Amazon/Lambda/Runtime/Builder/Role/Lambda.pm \
     ./lib/Amazon/Lambda/Runtime/Builder/Role/Logs.pm \
     ./lib/Amazon/Lambda/Runtime/Builder/Role/S3.pm \
+    ./lib/Amazon/Lambda/Runtime/Builder/Role/SES.pm \
     ./lib/Amazon/Lambda/Runtime/Builder/Role/SNS.pm \
     ./lib/Amazon/Lambda/Runtime/Builder/Role/SQS.pm \
     ./lib/Amazon/Lambda/Runtime/Builder/Role/STS.pm

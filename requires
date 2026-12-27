@@ -1,4 +1,5 @@
 +Amazon::API 2.8.0
++Amazon::S3::Lite 1.3.0
 Amazon::API::CloudFront 1.43.90
 Amazon::API::CloudWatchLogs 1.43.90
 Amazon::API::ECR 1.43.90
@@ -6,11 +7,11 @@ Amazon::API::ELBv2 1.43.90
 Amazon::API::EventBridge 1.43.90
 Amazon::API::IAM 1.43.90
 Amazon::API::Lambda 1.43.90
+Amazon::API::SES 1.43.103
 Amazon::API::SNS 1.43.90
 Amazon::API::SQS 1.43.90
 Amazon::API::STS 1.43.90
 Amazon::Credentials 2.0.0
-Amazon::S3::Lite 0
 CLI::Simple 0
 CPAN::Meta 2.150010
 Class::Accessor::Fast 0.51

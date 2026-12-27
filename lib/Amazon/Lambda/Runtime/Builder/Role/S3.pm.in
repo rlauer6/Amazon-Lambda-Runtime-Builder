@@ -7,6 +7,7 @@ use CLI::Simple::Constants qw(:booleans);
 use Data::Dumper;
 use English qw(-no_match_vars);
 use JSON;
+use Scalar::Util qw(reftype);
 
 use Role::Tiny;
 
@@ -146,6 +147,67 @@ sub cmd_s3_remove_bucket_notification_configuration {
   my $rv = $s3->remove_bucket_notification_configuration($bucket_name);
 
   return $rv ? $SUCCESS : $FAILURE;
+}
+
+########################################################################
+sub cmd_s3_get_bucket_policy {
+########################################################################
+  my ($self) = @_;
+
+  my ($bucket_name) = $self->get_args;
+
+  my $policy = eval { return $self->_s3->get_bucket_policy($bucket_name); };
+
+  return $self->_handle_response($policy);
+}
+
+########################################################################
+# Let one SES receipt rule save messages to the bucket. A bucket has only
+# one policy, so read it and add or replace our own statement.
+########################################################################
+sub cmd_s3_set_bucket_ses_policy {
+########################################################################
+  my ($self) = @_;
+
+  my ( $bucket_name, $rule_name, $prefix ) = $self->get_args;
+
+  die "ERROR: usage: set-bucket-ses-policy bucket-name rule-name [prefix]\n"
+    if !$bucket_name || !$rule_name;
+
+  my $policy = eval {
+    my $rule_set = $self->_ses_require_active_rule_set;
+
+    my $statement = {
+      Sid       => 'AllowSES-' . $rule_name =~ s/[^[:alnum:]]/-/xsmgr,
+      Effect    => 'Allow',
+      Principal => { Service => 'ses.amazonaws.com' },
+      Action    => 's3:PutObject',
+      Resource  => sprintf( 'arn:aws:s3:::%s/%s*', $bucket_name, $prefix // q{} ),
+      Condition => {
+        StringEquals => {
+          'aws:SourceAccount' => $self->_sts_get_account,
+          'aws:SourceArn'     => $self->_ses_rule_arn( $rule_set->{name}, $rule_name ),
+        },
+      },
+    };
+
+    my $bucket_policy = $self->_s3->get_bucket_policy($bucket_name) // { Version => '2012-10-17' };
+
+    # AWS accepts a single statement that is not in a list
+    my $statements = $bucket_policy->{Statement} // [];
+
+    if ( reftype($statements) eq 'HASH' ) {
+      $statements = [$statements];
+    }
+
+    $bucket_policy->{Statement} = [ ( grep { ( $_->{Sid} // q{} ) ne $statement->{Sid} } @{$statements} ), $statement, ];
+
+    $self->_s3->put_bucket_policy( $bucket_name, $bucket_policy );
+
+    return $bucket_policy;
+  };
+
+  return $self->_handle_response($policy);
 }
 
 ########################################################################

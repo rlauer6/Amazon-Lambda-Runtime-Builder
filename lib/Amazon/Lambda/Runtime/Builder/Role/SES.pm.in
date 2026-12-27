@@ -1,0 +1,254 @@
+package Amazon::Lambda::Runtime::Builder::Role::SES;
+
+use strict;
+use warnings;
+
+use CLI::Simple::Constants qw(:booleans);
+use English qw(-no_match_vars);
+use List::Util qw(any);
+
+use Role::Tiny;
+
+{
+  my $ses;
+
+########################################################################
+  sub _ses {
+########################################################################
+    my ($self) = @_;
+
+    return $ses
+      if $ses;
+
+    require Amazon::API::SES;
+
+    $ses = Amazon::API::SES->new(
+      log_level => $self->get_log_level,
+      region    => $self->get_region,
+    );
+
+    return $ses;
+  }
+}
+
+########################################################################
+# SES uses one receipt rule set per region at a time. We only ever work
+# with the active one and never activate, replace or delete a rule set,
+# because it may hold rules that belong to other applications.
+########################################################################
+sub _ses_active_rule_set {
+########################################################################
+  my ($self) = @_;
+
+  my $rsp = $self->_ses->DescribeActiveReceiptRuleSet( {} );
+
+  return
+    if !ref $rsp || !$rsp->{Metadata} || !$rsp->{Metadata}->{Name};
+
+  return { name => $rsp->{Metadata}->{Name}, rules => $rsp->{Rules} // [] };
+}
+
+########################################################################
+sub _ses_require_active_rule_set {
+########################################################################
+  my ($self) = @_;
+
+  my $rule_set = $self->_ses_active_rule_set;
+
+  die sprintf "ERROR: there is no active SES receipt rule set in %s\n", $self->get_region
+    if !$rule_set;
+
+  return $rule_set;
+}
+
+########################################################################
+sub _ses_find_rule {
+########################################################################
+  my ( $self, $rule_set, $rule_name ) = @_;
+
+  my ($rule) = grep { $_->{Name} eq $rule_name } @{ $rule_set->{rules} };
+
+  return $rule;
+}
+
+########################################################################
+# True if the rule does nothing but save messages to this bucket.
+########################################################################
+sub _ses_is_our_rule {
+########################################################################
+  my ( $self, $rule, $bucket_name ) = @_;
+
+  my @actions = @{ $rule->{Actions} // [] };
+
+  return $FALSE
+    if @actions != 1 || !$actions[0]->{S3Action};
+
+  return $actions[0]->{S3Action}->{BucketName} eq $bucket_name ? $TRUE : $FALSE;
+}
+
+########################################################################
+sub _ses_rule_arn {
+########################################################################
+  my ( $self, $rule_set_name, $rule_name ) = @_;
+
+  return sprintf 'arn:aws:ses:%s:%s:receipt-rule-set/%s:receipt-rule/%s',
+    $self->get_region,
+    $self->_sts_get_account,
+    $rule_set_name,
+    $rule_name;
+}
+
+########################################################################
+sub cmd_ses_get_active_rule_set {
+########################################################################
+  my ($self) = @_;
+
+  my $name = eval {
+    my $rule_set = $self->_ses_active_rule_set;
+
+    return $rule_set ? $rule_set->{name} : q{};
+  };
+
+  return $self->_handle_response($name);
+}
+
+########################################################################
+sub cmd_ses_get_receipt_rule {
+########################################################################
+  my ($self) = @_;
+
+  my ($rule_name) = $self->get_args;
+
+  die "ERROR: usage: get-receipt-rule rule-name\n"
+    if !$rule_name;
+
+  my $rule = eval { return $self->_ses_find_rule( $self->_ses_require_active_rule_set, $rule_name ); };
+
+  return $self->_handle_response($rule);
+}
+
+########################################################################
+sub cmd_ses_create_receipt_rule {
+########################################################################
+  my ($self) = @_;
+
+  my ( $rule_name, $bucket_name, @args ) = $self->get_args;
+
+  my $usage = "ERROR: usage: create-receipt-rule rule-name bucket-name recipients:address[,address...] [prefix:prefix]\n";
+
+  die $usage
+    if !$rule_name || !$bucket_name || !@args;
+
+  my %options;
+
+  foreach my $arg (@args) {
+    my ( $key, $value ) = split /[:=]/xsm, $arg, 2;
+
+    die "ERROR: invalid argument $arg\n"
+      if !defined $value || !length $value || !any { $key eq $_ } qw(recipients prefix);
+
+    $options{$key} = $value;
+  }
+
+  # A rule without recipients matches every address in every verified
+  # domain, so never create one by accident.
+  my @recipients = grep {length} split /\s*,\s*/xsm, $options{recipients} // q{};
+
+  die $usage
+    if !@recipients;
+
+  my $rsp = eval {
+    return $self->_ses_put_receipt_rule(
+      rule_name   => $rule_name,
+      bucket_name => $bucket_name,
+      recipients  => \@recipients,
+      prefix      => $options{prefix},
+    );
+  };
+
+  return $self->_handle_response($rsp);
+}
+
+########################################################################
+sub _ses_put_receipt_rule {
+########################################################################
+  my ( $self, %args ) = @_;
+
+  my ( $rule_name, $bucket_name, $recipients, $prefix ) = @args{qw(rule_name bucket_name recipients prefix)};
+
+  my $rule_set = $self->_ses_require_active_rule_set;
+
+  my %request = (
+    RuleSetName => $rule_set->{name},
+    Rule        => {
+      Name        => $rule_name,
+      Enabled     => 'true',
+      ScanEnabled => 'true',
+      TlsPolicy   => 'Optional',
+      Recipients  => $recipients,
+      Actions     => [
+        { S3Action => {
+            BucketName => $bucket_name,
+            $prefix ? ( ObjectKeyPrefix => $prefix ) : (),
+          },
+        },
+      ],
+    },
+  );
+
+  my $rule = $self->_ses_find_rule( $rule_set, $rule_name );
+
+  if ($rule) {
+    die sprintf "ERROR: receipt rule %s exists but does not simply save mail to %s - not changing it\n", $rule_name,
+      $bucket_name
+      if !$self->_ses_is_our_rule( $rule, $bucket_name );
+
+    return $self->_ses->UpdateReceiptRule( \%request );
+  }
+
+  # Without After, SES puts a new rule first, ahead of the existing rules.
+  my @rules = @{ $rule_set->{rules} };
+
+  if (@rules) {
+    $request{After} = $rules[-1]->{Name};
+  }
+
+  return $self->_ses->CreateReceiptRule( \%request );
+}
+
+########################################################################
+sub cmd_ses_delete_receipt_rule {
+########################################################################
+  my ($self) = @_;
+
+  my ( $rule_name, $bucket_name ) = $self->get_args;
+
+  die "ERROR: usage: delete-receipt-rule rule-name bucket-name\n"
+    if !$rule_name || !$bucket_name;
+
+  my $rule;
+
+  my $rsp = eval {
+    my $rule_set = $self->_ses_active_rule_set;
+
+    return q{}
+      if !$rule_set;
+
+    $rule = $self->_ses_find_rule( $rule_set, $rule_name );
+
+    return q{}
+      if !$rule;
+
+    die sprintf "ERROR: receipt rule %s does not simply save mail to %s - not deleting it\n", $rule_name, $bucket_name
+      if !$self->_ses_is_our_rule( $rule, $bucket_name );
+
+    return $self->_ses->DeleteReceiptRule( { RuleSetName => $rule_set->{name}, RuleName => $rule_name } );
+  };
+
+  return $self->_handle_response($rsp)
+    if $EVAL_ERROR || $rule || !$self->get_report_step;
+
+  return $self->cmd_report_step( $self->get_report_step, $self->command, 'not-found' );
+}
+
+1;
