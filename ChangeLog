@@ -1,5 +1,14 @@
 Sun Dec 27 17:04:40 2026  Rob Lauer  <rclauer@gmail.com>
 
+	[1.8.0-6]:
+	* share/Makefile.mk: export AWS_REGION, AWS_DEFAULT_REGION
+
+	[code]:
+	* lib/Amazon/Lambda/Runtime/Builder.pm.in
+	- pod
+	(_run_pipeline): warn if the region isn't the one in the environment
+	* t/region.t: new
+
 	[1.8.0-5]:
 
 	[code]:

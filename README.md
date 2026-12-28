@@ -164,7 +164,8 @@ needed for a working deployment and is intended to be usable as-is after
 reviewing the application-specific values.
 
 `region` is optional and is not included in the generated trigger
-templates. If omitted, `us-east-1` is used. To deploy elsewhere, add
+templates. If omitted, `us-east-1` is used, even if `AWS_REGION` is set,
+so that a project is always deployed to the same place. To deploy elsewhere, add
 the desired region to `lambda.yml`:
 
     region: us-west-2

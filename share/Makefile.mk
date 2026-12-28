@@ -30,6 +30,11 @@ ROLE_NAME     ?= $(FUNCTION_NAME)-role
 TRIGGER_TYPE  := $(strip $(TRIGGER_TYPE))
 AWS_PROFILE   ?= default
 REGION        ?= us-east-1
+
+# alr-helper and the AWS modules take the region from the environment
+export AWS_REGION         := $(strip $(REGION))
+export AWS_DEFAULT_REGION := $(AWS_REGION)
+
 AWS_ACCOUNT   ?= $(shell alr-helper get-account)
 NO_CACHE      ?=
 TIMEOUT       ?= 30
