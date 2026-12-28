@@ -26,7 +26,7 @@ use Role::Tiny;
     require Amazon::S3::Lite;
     require Amazon::Credentials;
 
-    my $localstack = $self->get_localstack;
+    my $localstack = $self->can('get_localstack') ? $self->get_localstack : undef;
 
     $s3 = Amazon::S3::Lite->new(
       { secure      => $localstack ? $FALSE : $TRUE,

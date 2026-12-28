@@ -4,7 +4,7 @@ use strict;
 use warnings;
 
 use CLI::Simple::Constants qw(:booleans);
-use CLI::Simple::Utils qw(slurp_json);
+use CLI::Simple::Utils qw(choose slurp_json);
 use English qw(-no_match_vars);
 use List::Util qw(any);
 
@@ -12,6 +12,8 @@ use Readonly;
 Readonly::Scalar our $DEFAULT_TTL        => 300;
 Readonly::Scalar our $MAX_TXT_STRING     => 255;
 Readonly::Scalar our $MAX_LISTED_RECORDS => 100;
+Readonly::Scalar our $MAX_RECORD_PAGES   => 10;
+Readonly::Scalar our $RECORDS_PER_PAGE   => 300;
 
 use Role::Tiny;
 
@@ -333,6 +335,100 @@ sub _route53_mail_status {
   my $ses = $self->_ses_mail_server($region);
 
   return ( ( any { $_ eq $ses } @{$servers} ) ? 'ses' : 'other', @{$servers} );
+}
+
+########################################################################
+# The records that have to do with mail for a domain
+########################################################################
+sub _route53_mail_records {
+########################################################################
+  my ( $self, $domain ) = @_;
+
+  my $zone_id = _zone_id( $self->_route53_find_zone($domain) );
+
+  my %mail = ( sending => [] );
+
+  my %start = ( StartRecordName => $domain );
+
+  foreach my $page ( 1 .. $MAX_RECORD_PAGES ) {
+    my $rsp = $self->_route53->ListResourceRecordSets( { HostedZoneId => $zone_id, MaxItems => $RECORDS_PER_PAGE, %start } );
+
+    my @records = @{ $rsp->{ResourceRecordSets} // [] };
+
+    foreach my $record (@records) {
+      my $name = _dns_name( $record->{Name} );
+
+      # Route 53 sorts by domain, then by subdomain
+      return \%mail
+        if $name !~ /(?:\A|[.])\Q$domain\E\z/xsm;
+
+      _add_mail_record( \%mail, $domain, $name, $record );
+    }
+
+    return \%mail
+      if ( $rsp->{IsTruncated} // q{} ) !~ /\A(?:1|true)\z/xsm;
+
+    %start = (
+      StartRecordName => $rsp->{NextRecordName},
+      StartRecordType => $rsp->{NextRecordType},
+      $rsp->{NextRecordIdentifier} ? ( StartRecordIdentifier => $rsp->{NextRecordIdentifier} ) : (),
+    );
+  }
+
+  return \%mail;
+}
+
+########################################################################
+sub _add_mail_record {
+########################################################################
+  my ( $mail, $domain, $name, $record ) = @_;
+
+  my $type   = $record->{Type};
+  my @values = map { $_->{Value} } @{ $record->{ResourceRecords} // [] };
+
+  my %entry = (
+    type => $type,
+    name => $name eq $domain ? '(domain)' : $name =~ s/[.]\Q$domain\E\z//xsmr,
+  );
+
+  if ( $type eq 'MX' ) {
+    my @servers = map { _dns_name(s/\A\s*\d+\s+//xsmr) } @values;
+
+    if ( $name eq $domain ) {
+      $mail->{receiving} = { %entry, use => join( q{, }, @servers ), servers => \@servers };
+    }
+    elsif ( any {/\Afeedback-smtp[.].*[.]amazonses[.]com\z/xsm} @servers ) {
+      push @{ $mail->{sending} }, { %entry, use => 'SES MAIL FROM' };
+      $mail->{from}->{$name} = 1;
+    }
+
+    return;
+  }
+
+  my $use = choose {
+    return 'DMARC'
+      if $entry{name} eq '_dmarc';
+
+    return 'DKIM'
+      if $entry{name} =~ /[.]_domainkey\z/xsm;
+
+    return
+      if $type ne 'TXT';
+
+    return 'SES verification'
+      if $entry{name} eq '_amazonses';
+
+    return 'SPF'
+      if ( $name eq $domain || $mail->{from}->{$name} ) && any {/\A"?v=spf1\b/xsmi} @values;
+
+    return;
+  };
+
+  if ($use) {
+    push @{ $mail->{sending} }, { %entry, use => $use };
+  }
+
+  return;
 }
 
 ########################################################################

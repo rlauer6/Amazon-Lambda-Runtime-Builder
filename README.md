@@ -15,6 +15,7 @@
 * [CONFIGURATION](#configuration)
   * [Trigger types](#trigger-types)
   * [Deleting old files](#deleting-old-files)
+  * [Resources that remain](#resources-that-remain)
   * [Receiving mail](#receiving-mail)
   * [VPC configuration](#vpc-configuration)
   * [lambda.yml structure](#lambdayml-structure)
@@ -101,7 +102,8 @@ full pipeline, with live progress and a timestamped build log. Abbreviate
 as `build`.
 - **teardown-lambda** - tears the deployment down (same progress and
 logging). It removes as much as it can, lists any steps that failed, and
-shows what it kept because it holds data or may be shared, such as a bucket.
+shows the resources that remain because they hold data or may be shared, such
+as a bucket. See ["Resources that remain"](#resources-that-remain).
 Exits with an error if anything failed. Abbreviate as `teardown`.
 - **check** - verifies that required system tools are present on
 your `PATH` and confirms that your AWS credentials have sufficient
@@ -445,6 +447,42 @@ Teardown keeps the rule with the bucket, so that files left behind are
 still deleted. To remove it:
 
     alr-helper delete-lifecycle-rule my-input-bucket function-name
+
+## Resources that remain
+
+A teardown never deletes a bucket, an SES rule set, an SNS topic or a DNS
+record. When it finishes, it lists the ones that remain. For example, for the
+`ses-s3` trigger:
+
+    Resources Remaining
+
+      Bucket   my-mail-bucket
+               12 messages under incoming/ (1.4 MB), newest 2026-12-27
+               Deleted 30 days after they arrive
+
+      SES      Rule set inbound
+               It has no rules.
+
+      DNS      example.com
+
+               Receiving mail
+                 MX     (domain)  inbound-smtp.us-east-1.amazonaws.com
+                 Not needed if you no longer want to receive mail on this domain.
+                 To delete it:
+                   alr-helper delete-dns-record example.com MX
+
+               Sending mail
+                 TXT    _dmarc          DMARC
+                 CNAME  abc._domainkey  DKIM
+                 Keep these if you send mail from this domain.
+
+The number of files and how long they are kept come from the bucket, not from
+`lambda.yml`. Counting stops at 10,000 files. The command to delete the MX
+record is shown only if no other SES rule accepts mail for the domain. If
+something can't be read, the list says so and the teardown still succeeds.
+
+`show-deployment` shows the same list for the `s3-direct`, `s3-sqs` and
+`ses-s3` triggers before you tear anything down.
 
 ## Receiving mail
 
@@ -1256,6 +1294,10 @@ bucket policy permissions for projects that use this trigger. With
 - **Deleting old files** (`expire_days`): `check` verifies
 `s3:GetLifecycleConfiguration` and `s3:PutLifecycleConfiguration` for
 projects that use it.
+- **Resources that remain**: `s3:ListBucket`,
+`s3:GetLifecycleConfiguration`, `ses:DescribeActiveReceiptRuleSet`,
+`route53:ListHostedZonesByName` and `route53:ListResourceRecordSets`. A
+teardown works without them, but shows less.
 - **DNS commands**: `route53:ListHostedZonesByName`,
 `route53:ListResourceRecordSets` and `route53:ChangeResourceRecordSets`.
 - **Inline custom policies** (`custom-policies.json`):

@@ -1,5 +1,24 @@
 Sun Dec 27 17:04:40 2026  Rob Lauer  <rclauer@gmail.com>
 
+	[1.8.0-10]:
+
+	[code]:
+	* deps.mk: generated
+	* lib/Amazon/Lambda/Runtime/Builder/Role/Remaining.pm.in: new
+	* lib/Amazon/Lambda/Runtime/Builder/Role/Route53.pm.in
+	(_route53_mail_records, _add_mail_record): new
+	* lib/Amazon/Lambda/Runtime/Builder/Role/S3.pm.in
+	(_s3): work without a localstack option
+	* lib/Amazon/Lambda/Runtime/Builder.pm.in
+	- with Role::Remaining, Role::S3, pod
+	(cmd_teardown_lambda, cmd_show_deployment): show remaining resources
+	(_kept_resources): removed
+
+	[tests]:
+	* t/remaining.t: new
+	* t/report.t: test the new list
+	* t/ses-trigger.t: move teardown tests to t/remaining.t
+
 	[1.8.0-9]:
 	* share/MANIFEST.json: events, templates by trigger
 	* share/Handler.pm.tmpl: register one event, streaming is optional

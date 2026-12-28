@@ -26,7 +26,9 @@ use Role::Tiny::With;
 with 'Amazon::Lambda::Runtime::Builder::Role::CheckDeps';
 with 'Amazon::Lambda::Runtime::Builder::Role::Config';
 with 'Amazon::Lambda::Runtime::Builder::Role::Install';
+with 'Amazon::Lambda::Runtime::Builder::Role::Remaining';
 with 'Amazon::Lambda::Runtime::Builder::Role::Route53';
+with 'Amazon::Lambda::Runtime::Builder::Role::S3';
 with 'Amazon::Lambda::Runtime::Builder::Role::SES';
 
 Readonly::Scalar our $LOG4PERL_CONF => <<'END_OF_CONF';
@@ -127,18 +129,10 @@ sub cmd_teardown_lambda {
 
   $self->_load_lambda_env;
 
-  # teardown clears the cache, so look first
-  my @kept = $self->_kept_resources;
-
   my $rc = $self->_run_pipeline( 'lambda-teardown', $self->get_args );
 
-  if (@kept) {
-    print "\nKept\n";
-
-    foreach my $p ( pairs @kept ) {
-      printf "  %-13s %s\n", @{$p};
-    }
-  }
+  # look now, not before, so that it's what really remains
+  $self->_render_remaining_resources;
 
   return $rc;
 }
@@ -148,48 +142,6 @@ sub cmd_teardown_lambda {
 ########################################################################
 sub get_region { return $ENV{REGION} || 'us-east-1'; }
 ########################################################################
-
-########################################################################
-# What teardown leaves alone, because it holds data or may be shared
-########################################################################
-sub _kept_resources {
-########################################################################
-  my ($self) = @_;
-
-  my $trigger_type = $ENV{TRIGGER_TYPE} // q{};
-
-  return ( 'Topic:' => $ENV{TOPIC_NAME} )
-    if $trigger_type eq 'sns';
-
-  return
-    if none { $trigger_type eq $_ } qw(s3-direct s3-sqs ses-s3);
-
-  my $expiration = $self->_expiration;
-
-  my @kept = ( 'Bucket:' => sprintf '%s and its files%s', $ENV{BUCKET_NAME}, $expiration ? " ($expiration)" : q{} );
-
-  return @kept
-    if $trigger_type ne 'ses-s3';
-
-  my $rule_set = eval { return $self->_ses_active_rule_set; };
-
-  if ($rule_set) {
-    push @kept, 'SES rule set:' => $rule_set->{name};
-  }
-
-  foreach my $domain ( $self->_recipient_domains( split /\s*,\s*/xsm, $ENV{SES_RECIPIENTS} // q{} ) ) {
-    my ( $status, $reason ) = $self->_route53_mail_status( $domain, $self->get_region );
-
-    if ( $status eq 'ses' ) {
-      push @kept, 'MX record:' => "$domain still sends its mail to SES, which will reject it unless another rule accepts it";
-    }
-    elsif ( $status eq 'unknown' ) {
-      push @kept, 'MX record:' => "not checked for $domain: $reason";
-    }
-  }
-
-  return @kept;
-}
 
 ########################################################################
 # When the trigger's files are deleted, or nothing if they are kept
@@ -290,6 +242,8 @@ sub cmd_show_deployment {
   }
 
   $self->_render_deployment($deployment);
+
+  $self->_render_remaining_resources('Resources Remaining after a teardown');
 
   return $SUCCESS;
 }
@@ -1188,7 +1142,8 @@ as C<build>.
 
 =item * B<teardown-lambda> - tears the deployment down (same progress and
 logging). It removes as much as it can, lists any steps that failed, and
-shows what it kept because it holds data or may be shared, such as a bucket.
+shows the resources that remain because they hold data or may be shared, such
+as a bucket. See L</Resources that remain>.
 Exits with an error if anything failed. Abbreviate as C<teardown>.
 
 =item * B<check> - verifies that required system tools are present on
@@ -1568,6 +1523,42 @@ Teardown keeps the rule with the bucket, so that files left behind are
 still deleted. To remove it:
 
   alr-helper delete-lifecycle-rule my-input-bucket function-name
+
+=head2 Resources that remain
+
+A teardown never deletes a bucket, an SES rule set, an SNS topic or a DNS
+record. When it finishes, it lists the ones that remain. For example, for the
+C<ses-s3> trigger:
+
+  Resources Remaining
+
+    Bucket   my-mail-bucket
+             12 messages under incoming/ (1.4 MB), newest 2026-12-27
+             Deleted 30 days after they arrive
+
+    SES      Rule set inbound
+             It has no rules.
+
+    DNS      example.com
+
+             Receiving mail
+               MX     (domain)  inbound-smtp.us-east-1.amazonaws.com
+               Not needed if you no longer want to receive mail on this domain.
+               To delete it:
+                 alr-helper delete-dns-record example.com MX
+
+             Sending mail
+               TXT    _dmarc          DMARC
+               CNAME  abc._domainkey  DKIM
+               Keep these if you send mail from this domain.
+
+The number of files and how long they are kept come from the bucket, not from
+C<lambda.yml>. Counting stops at 10,000 files. The command to delete the MX
+record is shown only if no other SES rule accepts mail for the domain. If
+something can't be read, the list says so and the teardown still succeeds.
+
+C<show-deployment> shows the same list for the C<s3-direct>, C<s3-sqs> and
+C<ses-s3> triggers before you tear anything down.
 
 =head2 Receiving mail
 
@@ -2462,6 +2453,11 @@ C<ses:SetActiveReceiptRuleSet>.
 =item * B<Deleting old files> (C<expire_days>): C<check> verifies
 C<s3:GetLifecycleConfiguration> and C<s3:PutLifecycleConfiguration> for
 projects that use it.
+
+=item * B<Resources that remain>: C<s3:ListBucket>,
+C<s3:GetLifecycleConfiguration>, C<ses:DescribeActiveReceiptRuleSet>,
+C<route53:ListHostedZonesByName> and C<route53:ListResourceRecordSets>. A
+teardown works without them, but shows less.
 
 =item * B<DNS commands>: C<route53:ListHostedZonesByName>,
 C<route53:ListResourceRecordSets> and C<route53:ChangeResourceRecordSets>.

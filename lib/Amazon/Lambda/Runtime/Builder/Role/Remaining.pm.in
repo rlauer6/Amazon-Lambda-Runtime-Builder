@@ -1,0 +1,356 @@
+package Amazon::Lambda::Runtime::Builder::Role::Remaining;
+
+use strict;
+use warnings;
+
+use English qw(-no_match_vars);
+use List::Util qw(any max min none sum0);
+
+use Readonly;
+Readonly::Scalar our $MAX_FILE_PAGES     => 10;    # 1,000 files each
+Readonly::Scalar our $BYTES_PER_UNIT     => 1024;
+Readonly::Scalar our $SETUP_NOTIFICATION => 'AMAZON_SES_SETUP_NOTIFICATION';
+
+use Role::Tiny;
+
+########################################################################
+# What a teardown leaves alone, because it holds data or may be shared
+########################################################################
+sub _render_remaining_resources {
+########################################################################
+  my ( $self, $title ) = @_;
+
+  my @resources = $self->_remaining_resources;
+
+  return
+    if !@resources;
+
+  printf "\n%s\n", $title // 'Resources Remaining';
+
+  foreach my $resource (@resources) {
+    my ( $label, @lines ) = @{$resource};
+
+    print "\n";
+
+    foreach my $line (@lines) {
+      my $text = sprintf '  %-8s %s', $label, $line;
+
+      print $text =~ s/\s+\z//xsmr, "\n";
+      $label = q{};
+    }
+  }
+
+  return;
+}
+
+########################################################################
+# A label and one or more lines for each resource
+########################################################################
+sub _remaining_resources {
+########################################################################
+  my ($self) = @_;
+
+  my $trigger_type = $ENV{TRIGGER_TYPE} // q{};
+
+  return [ Topic => $ENV{TOPIC_NAME} ]
+    if $trigger_type eq 'sns';
+
+  return
+    if none { $trigger_type eq $_ } qw(s3-direct s3-sqs ses-s3);
+
+  my @resources = ( [ Bucket => $self->_remaining_bucket ] );
+
+  return @resources
+    if $trigger_type ne 'ses-s3';
+
+  my $rule_set  = eval { return $self->_ses_active_rule_set // {}; };
+  my $ses_error = $rule_set ? undef : _error_summary($EVAL_ERROR);
+  my @rules     = $rule_set ? @{ $rule_set->{rules} // [] } : ();
+
+  if ($ses_error) {
+    push @resources, [ SES => "Rule set not checked: $ses_error" ];
+  }
+  elsif ( $rule_set->{name} ) {
+    push @resources,
+      [ SES => "Rule set $rule_set->{name}", @rules ? 'Rules: ' . join q{, }, map { $_->{Name} } @rules : 'It has no rules.' ];
+  }
+
+  foreach my $domain ( $self->_recipient_domains( split /\s*,\s*/xsm, $ENV{SES_RECIPIENTS} // q{} ) ) {
+    my @lines = $self->_remaining_dns( $domain, \@rules, $ses_error );
+
+    if (@lines) {
+      push @resources, [ DNS => $domain, @lines ];
+    }
+  }
+
+  return @resources;
+}
+
+########################################################################
+sub _remaining_bucket {
+########################################################################
+  my ($self) = @_;
+
+  my $bucket = $ENV{BUCKET_NAME};
+  my $prefix = $ENV{KEY_PREFIX} // q{};
+
+  my $files = eval { return $self->_count_files( $bucket, $prefix ) // {}; };
+
+  return ( $bucket, 'Files not counted: ' . _error_summary($EVAL_ERROR) )
+    if !$files;
+
+  return "$bucket does not exist"
+    if !%{$files};
+
+  my $where = $prefix ? "under $prefix" : 'in the bucket';
+
+  return ( $bucket, "No files $where" )
+    if !$files->{count};
+
+  my $is_mail = ( $ENV{TRIGGER_TYPE} // q{} ) eq 'ses-s3';
+
+  # Not a message, but the bucket isn't empty while it's there
+  my $setup = $is_mail ? $files->{setup} : 0;
+  my $count = $files->{count} - $setup;
+
+  my $what = join ' and ', $count ? _plural( $count, $is_mail ? 'message' : 'file', $files->{more} ) : (),
+    $setup ? 'the SES setup notification' : ();
+
+  # The newest file and the size are only known if we saw them all
+  my $details = $files->{more} ? q{} : sprintf ' (%s), newest %s', _size( $files->{size} ), $files->{newest};
+
+  return ( $bucket, "$what $where$details", $self->_retention( $bucket, $prefix ) );
+}
+
+########################################################################
+# S3 lists 1,000 files at a time, so stop counting at some point.
+# Returns nothing if there is no bucket.
+########################################################################
+sub _count_files {
+########################################################################
+  my ( $self, $bucket, $prefix ) = @_;
+
+  my %files = ( count => 0, size => 0, setup => 0, newest => q{} );
+
+  my $token;
+
+  foreach my $page ( 1 .. $MAX_FILE_PAGES ) {
+    my $rsp = $self->_s3->list_objects_v2(
+      $bucket,
+      length $prefix ? ( prefix             => $prefix ) : (),
+      $token         ? ( continuation_token => $token )  : (),
+    );
+
+    return
+      if !$rsp;
+
+    my @objects = @{ $rsp->{objects} };
+
+    $files{count} += @objects;
+    $files{setup} += grep { $_->{key} =~ /$SETUP_NOTIFICATION\z/xsm } @objects;
+    $files{size}  += sum0 map { $_->{size} } @objects;
+
+    foreach my $date ( map { substr $_->{last_modified}, 0, 10 } @objects ) {
+      if ( $date gt $files{newest} ) {
+        $files{newest} = $date;
+      }
+    }
+
+    $token = $rsp->{is_truncated} ? $rsp->{next_continuation_token} : undef;
+
+    last
+      if !$token;
+  }
+
+  $files{more} = $token ? 1 : 0;
+
+  return \%files;
+}
+
+########################################################################
+# How long files are kept. This is the bucket's setting, not lambda.yml's,
+# because it's what will happen.
+########################################################################
+sub _retention {
+########################################################################
+  my ( $self, $bucket, $prefix ) = @_;
+
+  my $configuration = eval { return $self->_s3->get_bucket_lifecycle_configuration($bucket) // {}; };
+
+  return 'Retention not checked: ' . _error_summary($EVAL_ERROR)
+    if !$configuration;
+
+  my ( @days, $others );
+
+  foreach my $rule ( @{ $configuration->{Rules} // [] } ) {
+    my $expiration = $rule->{Expiration} // {};
+
+    next
+      if ( $rule->{Status} // q{} ) ne 'Enabled' || !( $expiration->{Days} || $expiration->{Date} );
+
+    my $filter  = $rule->{Filter} // {};
+    my $and     = $filter->{And};
+    my $covered = ( $and // $filter )->{Prefix} // $rule->{Prefix} // q{};
+
+    # a rule for some other part of the bucket
+    next
+      if index( $prefix, $covered ) != 0 && index( $covered, $prefix ) != 0;
+
+    my $is_partial = $and || ( any { $_ ne 'Prefix' } keys %{$filter} ) || length $covered > length $prefix;
+
+    if ( $is_partial || !$expiration->{Days} ) {
+      $others = 1;
+      next;
+    }
+
+    push @days, $expiration->{Days};
+  }
+
+  my $retention = @days ? sprintf 'Deleted %s after they arrive', _plural( min(@days), 'day' ) : 'Kept until you delete them';
+
+  return $others ? "$retention, but another lifecycle rule deletes some of them" : $retention;
+}
+
+########################################################################
+sub _remaining_dns {
+########################################################################
+  my ( $self, $domain, $rules, $ses_error ) = @_;
+
+  my $records = eval { return $self->_route53_mail_records($domain); };
+
+  return 'Not checked: ' . _error_summary($EVAL_ERROR)
+    if !$records;
+
+  my $receiving = $records->{receiving};
+  my @sending   = @{ $records->{sending} };
+
+  my @lines;
+
+  if ($receiving) {
+    push @lines, q{}, 'Receiving mail', _record_table($receiving), $self->_mx_advice( $domain, $receiving, $rules, $ses_error );
+  }
+
+  if (@sending) {
+    push @lines, q{}, 'Sending mail', _record_table(@sending), '  Keep these if you send mail from this domain.';
+  }
+
+  return @lines;
+}
+
+########################################################################
+# Only suggest deleting the record if nothing else uses it
+########################################################################
+sub _mx_advice {
+########################################################################
+  my ( $self, $domain, $record, $rules, $ses_error ) = @_;
+
+  my $ses    = $self->_ses_mail_server( $self->get_region );
+  my @others = grep { $_ ne $ses } @{ $record->{servers} };
+
+  return '  This project does not use it.'
+    if @others == @{ $record->{servers} };
+
+  return '  Not checked whether an SES rule still uses it.'
+    if $ses_error;
+
+  my @users = map { $_->{Name} } grep { _rule_accepts( $_, $domain ) } @{$rules};
+
+  return '  Still used by SES ' . ( @users == 1 ? 'rule ' : 'rules ' ) . join q{, }, @users
+    if @users;
+
+  return '  It also sends mail to ' . join q{, }, @others
+    if @others;
+
+  my $profile = $self->_route53_profile;
+
+  return (
+    '  Not needed if you no longer want to receive mail on this domain.',
+    '  To delete it:',
+    sprintf '    alr-helper %sdelete-dns-record %s MX',
+    $profile ? "--route53-profile $profile " : q{}, $domain
+  );
+}
+
+########################################################################
+# A rule without recipients accepts mail for every verified domain
+########################################################################
+sub _rule_accepts {
+########################################################################
+  my ( $rule, $domain ) = @_;
+
+  return 0
+    if lc( $rule->{Enabled} // 'false' ) !~ /\A(?:1|true)\z/xsm;
+
+  my @recipients = @{ $rule->{Recipients} // [] };
+
+  return 1
+    if !@recipients;
+
+  return ( any { _recipient_matches( lc $_, $domain ) } @recipients ) ? 1 : 0;
+}
+
+########################################################################
+# help@example.com, example.com, or .example.com for its subdomains
+########################################################################
+sub _recipient_matches {
+########################################################################
+  my ( $recipient, $domain ) = @_;
+
+  return $domain =~ /\Q$recipient\E\z/xsm
+    if $recipient =~ /\A[.]/xsm;
+
+  return $recipient =~ s/\A.*[@]//xsmr eq $domain;
+}
+
+########################################################################
+sub _record_table {
+########################################################################
+  my (@records) = @_;
+
+  my $width = max map { length $_->{name} } @records;
+
+  return map { sprintf "  %-5s  %-${width}s  %s", @{$_}{qw(type name use)} } @records;
+}
+
+########################################################################
+sub _plural {
+########################################################################
+  my ( $count, $noun, $more ) = @_;
+
+  my $number = reverse $count;
+  $number =~ s/(\d{3})(?=\d)/$1,/xsmg;
+
+  return sprintf '%s%s %s%s', scalar reverse($number), $more ? q{+} : q{}, $noun, $count == 1 ? q{} : 's';
+}
+
+########################################################################
+sub _size {
+########################################################################
+  my ($size) = @_;
+
+  return _plural( $size, 'byte' )
+    if $size < $BYTES_PER_UNIT;
+
+  my @units = qw(bytes KB MB GB TB);
+
+  while ( $size >= $BYTES_PER_UNIT && @units > 1 ) {
+    $size /= $BYTES_PER_UNIT;
+    shift @units;
+  }
+
+  return sprintf '%.1f %s', $size, $units[0];
+}
+
+########################################################################
+# The first line, without where it happened
+########################################################################
+sub _error_summary {
+########################################################################
+  my ($error) = @_;
+
+  my ($summary) = split /\n/xsm, "$error";
+
+  return ( $summary // 'unknown error' ) =~ s/\AERROR:\s*//xsmr =~ s/\sat\s\S+\sline\s\d+.*\z//xsmr;
+}
+
+1;

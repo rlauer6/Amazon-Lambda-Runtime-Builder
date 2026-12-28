@@ -276,29 +276,15 @@ subtest 'MX record' => sub {
     'Local::Route53';
 
   my %expected = (
-    'ses.com'  => [ qr/ses[.]com\ssends\sits\smail\sto\sSES$/xsm,                              qr/ses[.]com\sstill\ssends/xsm ],
-    'none.com' => [ qr/--region\sus-west-2\screate-mx-record\snone[.]com$/xsm,                  undef ],
-    'else.com' => [ qr/sends\sits\smail\sto\ssmtp[.]google[.]com,\sso\sSES\swill\snot/xsm, undef ],
-    'east.com' => [ qr/sends\sits\smail\sto\sinbound-smtp[.]us-east-1/xsm,                     undef ],
-    'away.com' => [ qr/no\spublic\sRoute\s53\szone.*add:\saway[.]com\s+MX/xsm,               qr/not\schecked\sfor\saway[.]com/xsm ],
+    'ses.com'  => qr/ses[.]com\ssends\sits\smail\sto\sSES$/xsm,
+    'none.com' => qr/--region\sus-west-2\screate-mx-record\snone[.]com$/xsm,
+    'else.com' => qr/sends\sits\smail\sto\ssmtp[.]google[.]com,\sso\sSES\swill\snot/xsm,
+    'east.com' => qr/sends\sits\smail\sto\sinbound-smtp[.]us-east-1/xsm,
+    'away.com' => qr/no\spublic\sRoute\s53\szone.*add:\saway[.]com\s+MX/xsm,
   );
 
   foreach my $domain ( sort keys %expected ) {
-    my ( $build, $teardown ) = @{ $expected{$domain} };
-
-    like( output_of( sub { $builder->_render_mx_records("help\@$domain") } ), $build, "$domain: build" );
-
-    local $ENV{SES_RECIPIENTS} = "help\@$domain";
-    my %kept = $builder->_kept_resources;
-
-    is( $kept{'SES rule set:'}, 'inbound', "$domain: rule set" );
-
-    if ($teardown) {
-      like( $kept{'MX record:'}, $teardown, "$domain: teardown" );
-    }
-    else {
-      ok( !exists $kept{'MX record:'}, "$domain: nothing to say after a teardown" );
-    }
+    like( output_of( sub { $builder->_render_mx_records("help\@$domain") } ), $expected{$domain}, "$domain: build" );
   }
 
   done_testing;

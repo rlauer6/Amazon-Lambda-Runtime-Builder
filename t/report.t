@@ -26,6 +26,14 @@ use parent -norequire, qw(Amazon::Lambda::Runtime::Builder);
 sub get_args  { return; }
 sub get_color { return; }
 sub get_create_bucket { return; }
+sub _s3 { return bless {}, 'Local::S3'; }
+
+########################################################################
+package Local::S3;
+########################################################################
+
+sub list_objects_v2 { return { objects => [ map { { key => $_, size => 10, last_modified => '2026-12-27T00:00:00.000Z' } } 1 .. 2 ] }; }
+sub get_bucket_lifecycle_configuration { return; }
 
 ########################################################################
 package main;
@@ -123,13 +131,13 @@ END_MAKEFILE
   my ( $rc, $output ) = $run->( 'cmd_teardown_lambda', 'delete-function:ok delete-role:not-found' );
   is( $rc, 0, 'clean teardown' );
   like( $output, qr/lambda-teardown\scomplete/xsm, 'complete' );
-  like( $output, qr/^Kept\n\s+Bucket:\s+files\sand\sits\sfiles$/xsm, 'shows what was kept' );
+  like( $output, qr/^Resources\sRemaining\n\n\s+Bucket\s+files\n\s+2\sfiles\sin\sthe\sbucket/xsm, 'shows what remains' );
 
   ( $rc, $output ) = $run->( 'cmd_teardown_lambda', 'delete-function:ok detach-all-policies:fail delete-role:fail' );
   isnt( $rc, 0, 'teardown with failures is an error' );
   like( $output, qr/finished\swith\s2\sfailures:\sdetach-all-policies,\sdelete-role$/xsm, 'failures listed' );
   unlike( $output, qr/lambda-teardown\scomplete/xsm, 'not called complete' );
-  like( $output, qr/^Kept$/xsm, 'still shows what was kept' );
+  like( $output, qr/^Resources\sRemaining$/xsm, 'still shows what remains' );
 
   ( $rc, $output ) = $run->( 'cmd_build_lambda', 'get-function:fail create-function:ok' );
   is( $rc, 0, 'a build may recover from a failed step' );
