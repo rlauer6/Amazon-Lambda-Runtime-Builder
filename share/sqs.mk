@@ -127,7 +127,7 @@ $(CACHE_DIR)/lambda-s3-sqs-trigger: \
 	alr-helper report-step $@ done ok
 
 ifneq ($(TRIGGER_TYPE),sqs)
-SQS_BUCKET_TRIGGER := $(CACHE_DIR)/lambda-s3-sqs-trigger
+SQS_BUCKET_TRIGGER := $(S3_LIFECYCLE) $(CACHE_DIR)/lambda-s3-sqs-trigger
 endif
 
 .PHONY: lambda-sqs-pipeline

@@ -4,6 +4,7 @@ use strict;
 use warnings;
 
 use CLI::Simple::Constants qw(:booleans);
+use CLI::Simple::Utils qw(slurp_json);
 use Data::Dumper;
 use English qw(-no_match_vars);
 use JSON;
@@ -208,6 +209,96 @@ sub cmd_s3_set_bucket_ses_policy {
   };
 
   return $self->_handle_response($policy);
+}
+
+########################################################################
+sub cmd_s3_get_lifecycle_rule {
+########################################################################
+  my ($self) = @_;
+
+  my ( $bucket_name, $id ) = $self->get_args;
+
+  die "ERROR: usage: get-lifecycle-rule bucket-name [rule-id]\n"
+    if !$bucket_name;
+
+  my $rsp = eval {
+    my $configuration = $self->_s3->get_bucket_lifecycle_configuration($bucket_name);
+
+    return $configuration
+      if !$id || !$configuration;
+
+    my ($rule) = grep { ( $_->{ID} // q{} ) eq $id } @{ $configuration->{Rules} };
+
+    return $rule;
+  };
+
+  return $self->_handle_response($rsp);
+}
+
+########################################################################
+# The prefix is required, even if it's empty, because a rule without one
+# deletes everything in the bucket.
+########################################################################
+sub cmd_s3_put_lifecycle_rule {
+########################################################################
+  my ($self) = @_;
+
+  my ( $bucket_name, $id, @args ) = $self->get_args;
+
+  my $usage = "ERROR: usage: put-lifecycle-rule bucket-name rule-id days:number prefix:[prefix]\n"
+    . "              put-lifecycle-rule bucket-name file://rule.json\n";
+
+  die $usage
+    if !$bucket_name || !$id;
+
+  my $rule = eval {
+    return slurp_json($1)
+      if $id =~ /\Afile:\/\/(.+)\z/xsm;
+
+    my %options = map { ( split /[:=]/xsm, $_, 2 ) } grep {/[:=]/xsm} @args;
+
+    die $usage
+      if @args != 2 || !exists $options{days} || !defined $options{prefix};
+
+    die "ERROR: days must be a whole number greater than 0\n"
+      if ( $options{days} // q{} ) !~ /\A[1-9]\d*\z/xsm;
+
+    return {
+      ID         => $id,
+      Status     => 'Enabled',
+      Filter     => { Prefix => $options{prefix} },
+      Expiration => { Days   => $options{days} },
+    };
+  };
+
+  die $EVAL_ERROR
+    if !$rule;
+
+  my $rsp = eval {
+    $self->_s3->put_bucket_lifecycle_rule( $bucket_name, $rule );
+
+    return $rule;
+  };
+
+  return $self->_handle_response($rsp);
+}
+
+########################################################################
+sub cmd_s3_delete_lifecycle_rule {
+########################################################################
+  my ($self) = @_;
+
+  my ( $bucket_name, $id ) = $self->get_args;
+
+  die "ERROR: usage: delete-lifecycle-rule bucket-name rule-id\n"
+    if !$bucket_name || !$id;
+
+  my $deleted = eval { return $self->_s3->delete_bucket_lifecycle_rule( $bucket_name, $id ); };
+
+  return $self->_handle_response
+    if $EVAL_ERROR || $deleted || !$self->get_report_step;
+
+  return $self->cmd_report_step( $self->get_report_step, $self->command, 'not-found' );
 }
 
 ########################################################################

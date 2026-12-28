@@ -22,6 +22,7 @@ extra-files:
       - share/Makefile.mk
       - share/Makefile.builder
       - share/alb.mk
+      - share/lifecycle.mk
       - share/log-group.mk
       - share/overlay.mk
       - share/platform.mk

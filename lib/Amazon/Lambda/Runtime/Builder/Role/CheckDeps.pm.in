@@ -211,6 +211,10 @@ sub _check_iam_permissions {
     ];
   }
 
+  if ( $config{EXPIRE_DAYS} ) {
+    push @{ $permissions_needed->{S3} }, qw(s3:GetLifecycleConfiguration s3:PutLifecycleConfiguration);
+  }
+
   my @permissions;
 
   my $iam_permissions_ok = $TRUE;

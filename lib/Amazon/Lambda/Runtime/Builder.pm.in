@@ -12,6 +12,7 @@ use File::ShareDir qw(dist_dir);
 use File::Basename qw(basename);
 use File::Path qw(make_path);
 use English qw(-no_match_vars);
+use Fcntl qw(F_SETFD);
 use JSON;
 use List::Util qw(max none pairs uniq);
 use POSIX qw(strftime);
@@ -46,7 +47,7 @@ our $VERSION = '@PACKAGE_VERSION@';
 
 use parent qw(CLI::Simple);
 
-caller or __PACKAGE__->main();
+caller or exit __PACKAGE__->main();
 
 ########################################################################
 sub init {
@@ -122,7 +123,71 @@ sub cmd_teardown_lambda {
 ########################################################################
   my ($self) = @_;
 
-  return $self->_run_pipeline( 'lambda-teardown', $self->get_args );
+  $self->_load_lambda_env;
+
+  # teardown clears the cache, so look first
+  my @kept = $self->_kept_resources;
+
+  my $rc = $self->_run_pipeline( 'lambda-teardown', $self->get_args );
+
+  if (@kept) {
+    print "\nKept\n";
+
+    foreach my $p ( pairs @kept ) {
+      printf "  %-13s %s\n", @{$p};
+    }
+  }
+
+  return $rc;
+}
+
+########################################################################
+# What teardown leaves alone, because it holds data or may be shared
+########################################################################
+sub _kept_resources {
+########################################################################
+  my ($self) = @_;
+
+  my $trigger_type = $ENV{TRIGGER_TYPE} // q{};
+
+  return ( 'Topic:' => $ENV{TOPIC_NAME} )
+    if $trigger_type eq 'sns';
+
+  return
+    if none { $trigger_type eq $_ } qw(s3-direct s3-sqs ses-s3);
+
+  my $expiration = $self->_expiration;
+
+  my @kept = ( 'Bucket:' => sprintf '%s and its files%s', $ENV{BUCKET_NAME}, $expiration ? " ($expiration)" : q{} );
+
+  return @kept
+    if $trigger_type ne 'ses-s3';
+
+  my $rule_set = sprintf '%s/ses-rule-set', $ENV{CACHE_DIR} // sprintf '.cache/%s', $ENV{FUNCTION_NAME} // q{};
+
+  if ( -e $rule_set ) {
+    push @kept, 'SES rule set:' => slurp($rule_set) =~ s/\s+\z//xsmr;
+  }
+
+  my @domains = $self->_recipient_domains( split /\s*,\s*/xsm, $ENV{SES_RECIPIENTS} // q{} );
+
+  return ( @kept, 'DNS:' => sprintf 'the MX record for %s, if you added one', join q{, }, @domains );
+}
+
+########################################################################
+# When the trigger's files are deleted, or nothing if they are kept
+########################################################################
+sub _expiration {
+########################################################################
+  my ($self) = @_;
+
+  my $days = $ENV{EXPIRE_DAYS};
+
+  return
+    if !$days;
+
+  return sprintf '%s deleted after %s %s', $ENV{KEY_PREFIX} ? "files under $ENV{KEY_PREFIX} are" : 'ALL files are',
+    $days, $days eq '1' ? 'day' : 'days';
 }
 
 ########################################################################
@@ -135,11 +200,25 @@ sub cmd_build_lambda {
 
   my $rc = $self->_run_pipeline( 'lambda-pipeline', $self->get_args );
 
+  if ( !$rc && $self->_expiration ) {
+    printf "\nS3 lifecycle rule\n  %s: %s\n", $ENV{BUCKET_NAME}, $self->_expiration;
+  }
+
   if ( !$rc && ( $ENV{TRIGGER_TYPE} // q{} ) eq 'ses-s3' ) {
     $self->_render_mx_records( split /\s*,\s*/xsm, $ENV{SES_RECIPIENTS} // q{} );
   }
 
   return $rc;
+}
+
+########################################################################
+# A recipient may be an address, a domain or a .domain (its subdomains)
+########################################################################
+sub _recipient_domains {
+########################################################################
+  my ( $self, @recipients ) = @_;
+
+  return uniq map { lc s/\A(?:.*[@]|[.])//xsmr } @recipients;
 }
 
 ########################################################################
@@ -150,12 +229,9 @@ sub _render_mx_records {
 ########################################################################
   my ( $self, @recipients ) = @_;
 
-  # a recipient may be an address, a domain or a .domain (its subdomains)
-  my @domains = uniq map { lc s/\A(?:.*[@]|[.])//xsmr } @recipients;
-
   printf "\nTo receive mail, add this MX record if you haven't already\n";
 
-  foreach my $domain (@domains) {
+  foreach my $domain ( $self->_recipient_domains(@recipients) ) {
     printf "  %s  MX  10 inbound-smtp.%s.amazonaws.com\n", $domain, $ENV{REGION} // 'us-east-1';
   }
 
@@ -492,6 +568,7 @@ sub _render_s3_direct_deployment {
   printf "  Bucket:       %s\n", $trigger->{bucket}->{name};
   printf "  Event:        %s\n", $event;
   printf "  Prefix:       %s\n", $prefix;
+  printf "  Expiration:   %s\n", $self->_expiration // 'never';
 
   return;
 }
@@ -569,6 +646,7 @@ sub _render_s3_sqs_deployment {
   printf "  Bucket:       %s\n", $trigger->{bucket}->{name};
   printf "  Event:        %s\n", $event;
   printf "  Prefix:       %s\n", $prefix;
+  printf "  Expiration:   %s\n", $self->_expiration // 'never';
 
   return $self->_render_sqs_deployment($trigger);
 }
@@ -679,8 +757,6 @@ sub _run_pipeline {
 
   # status channel: a pipe. child (make -> report-step) writes the
   # write-end; we read the read-end here and render.
-  local $^F = 10;
-
   pipe my ( $status_r, $status_w )
     or die "pipe failed: $OS_ERROR";
 
@@ -691,6 +767,9 @@ sub _run_pipeline {
     close $status_r;
 
     # put the status pipe on a known fd and tell report-step via env
+    fcntl $status_w, F_SETFD, 0  # keep it open for make, whatever its number is
+      or die "fcntl failed: $OS_ERROR";
+
     my $fd = fileno $status_w;
     $ENV{ALR_STATUS_FD} = $fd;
 
@@ -703,7 +782,6 @@ sub _run_pipeline {
       push @make_args, 'NO_ECHO=';
     }
 
-    # exec make; the status pipe fd stays open across exec (no close-on-exec)
     exec 'make', '-f', 'Makefile.builder', $target, @make_args
       or die "exec make failed: $OS_ERROR";
   }
@@ -714,22 +792,35 @@ sub _run_pipeline {
   binmode STDOUT, ':encoding(UTF-8)';
 
   my %started;
-
-  my $t1;
+  my @failures;
 
   while ( my $line = <$status_r> ) {
     chomp $line;
     my %ev = $line =~ /(\w+)=(\S+)/xsmg;  # step=deploy status=start ...
     $self->render_status( \%ev, \%started );
+
+    if ( ( $ev{status} // q{} ) eq 'fail' && $ev{step} ne 'done' ) {
+      push @failures, $ev{step};
+    }
   }
 
   close $status_r;
 
   waitpid $pid, 0;
-  my $rc = $CHILD_ERROR >> 8;
+  my $rc = $CHILD_ERROR ? ( $CHILD_ERROR >> 8 || 1 ) : 0;
 
   # at the end, after waitpid / rc:
   my $total_ms = int( ( Time::HiRes::time() - $t0 ) * 1000 );
+
+  # Teardown removes as much as it can, so make succeeds even if some
+  # steps did not. A build stops at the first failure that matters.
+  if ( !$rc && @failures && $target eq 'lambda-teardown' ) {
+    printf "%s finished with %d %s: %s\n", $target, scalar @failures, @failures == 1 ? 'failure' : 'failures',
+      join q{, }, @failures;
+    print {*STDERR} "\nSee $log\n";
+
+    return $FAILURE;
+  }
 
   printf "%s %s in %s\n", $target, $rc ? 'failed' : 'complete', $self->_fmt_elapsed($total_ms);
 
@@ -983,9 +1074,7 @@ sub main {
     default_options => { color => $TRUE },
   );
 
-  $cli->run();
-
-  return $SUCCESS;
+  return $cli->run() // $SUCCESS;
 }
 
 1;
@@ -1053,7 +1142,9 @@ full pipeline, with live progress and a timestamped build log. Abbreviate
 as C<build>.
 
 =item * B<teardown-lambda> - tears the deployment down (same progress and
-logging). Abbreviate as C<teardown>.
+logging). It removes as much as it can, lists any steps that failed, and
+shows what it kept because it holds data or may be shared, such as a bucket.
+Exits with an error if anything failed. Abbreviate as C<teardown>.
 
 =item * B<check> - verifies that required system tools are present on
 your C<PATH> and confirms that your AWS credentials have sufficient
@@ -1373,6 +1464,34 @@ A Function URL with streaming responses is also available for any function
 (see C<lambda-function-url> and C<test-streaming> in L</MAKEFILE TARGETS>);
 it is independent of C<TRIGGER_TYPE>.
 
+=head2 Deleting old files
+
+A trigger with a bucket can delete files after a number of days:
+
+  trigger:
+    type: s3-direct
+    bucket: my-input-bucket
+    prefix: incoming/
+    expire_days: 30
+
+The build adds an S3 lifecycle rule, named for the function, that covers
+only files under C<prefix>. B<Without a prefix it covers every file in the
+bucket.> The build and C<show-deployment> tell you which. The bucket's other
+rules are never changed. AWS applies lifecycle rules about once a day, and a
+new rule also applies to files that are already there.
+
+Change C<expire_days> and build again to update the rule, or remove it to
+delete the rule. If you have never set it, the builder does not look at the
+bucket's lifecycle rules.
+
+For anything else, such as storage classes or old versions, see
+C<put-lifecycle-rule> in L<Amazon::Lambda::Runtime::Builder::Helper>.
+
+Teardown keeps the rule with the bucket, so that files left behind are
+still deleted. To remove it:
+
+  alr-helper delete-lifecycle-rule my-input-bucket function-name
+
 =head2 Receiving mail
 
 The C<ses-s3> trigger runs your Lambda for each message that SES receives:
@@ -1489,6 +1608,7 @@ Trigger-specific C<trigger:> keys, by C<type>:
     type: s3-sqs
     bucket: ...          # source S3 bucket (BUCKET_NAME) - required
     prefix: ...          # key prefix filter (KEY_PREFIX)
+    expire_days: ...     # delete files after this many days (EXPIRE_DAYS)
     event: ...           # S3 event type (S3_EVENT)
     queue:
       name: ...                     # (QUEUE_NAME)
@@ -1506,6 +1626,7 @@ Trigger-specific C<trigger:> keys, by C<type>:
     type: s3-direct
     bucket: ...          # source S3 bucket (BUCKET_NAME) - required
     prefix: ...          # key prefix filter (KEY_PREFIX)
+    expire_days: ...     # delete files after this many days (EXPIRE_DAYS)
     event: ...           # S3 event type (S3_EVENT)
 
   # ses-s3
@@ -1513,6 +1634,7 @@ Trigger-specific C<trigger:> keys, by C<type>:
     type: ses-s3
     bucket: ...          # bucket that SES saves mail to (BUCKET_NAME) - required
     prefix: ...          # key prefix (KEY_PREFIX)
+    expire_days: ...     # delete mail after this many days (EXPIRE_DAYS)
     recipients: [...]    # addresses or domains (SES_RECIPIENTS) - required
     rule_name: ...       # receipt rule name (RECEIPT_RULE_NAME; default lambda.name)
 
@@ -2236,6 +2358,10 @@ C<Delete>/C<Deregister> counterparts).
 bucket policy permissions for projects that use this trigger. With
 C<CREATE_RULE_SET=true> you also need C<ses:CreateReceiptRuleSet> and
 C<ses:SetActiveReceiptRuleSet>.
+
+=item * B<Deleting old files> (C<expire_days>): C<check> verifies
+C<s3:GetLifecycleConfiguration> and C<s3:PutLifecycleConfiguration> for
+projects that use it.
 
 =item * B<Inline custom policies> (C<custom-policies.json>):
 C<iam:PutRolePolicy> and C<iam:GetRolePolicy>.

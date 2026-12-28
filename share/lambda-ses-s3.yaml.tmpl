@@ -7,5 +7,6 @@ trigger:
   type: ses-s3
   bucket: @bucket_name@
   prefix: incoming/
+  expire_days: 30
   recipients:
     - help@example.com

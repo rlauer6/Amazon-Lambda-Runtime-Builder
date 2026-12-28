@@ -1,4 +1,35 @@
 Sun Dec 27 17:04:40 2026  Rob Lauer  <rclauer@gmail.com>
+
+	[1.8.0-4]:
+	* share/lifecycle.mk: new
+	* share/Makefile.mk, share/s3.mk, share/sqs.mk, share/ses.mk, share/help.mk
+	- S3 lifecycle rule for expire_days
+	* share/lambda-mapping.yml, share/lambda-ses-s3.yaml.tmpl
+	- trigger.expire_days
+	* share/overlay.mk: delete-repository => delete-repo
+	* buildspec.yml, requires, cpanfile: likewise, Amazon::S3::Lite 1.4.0
+	* GETTING-STARTED.md: docs
+
+	[code]:
+	* lib/Amazon/Lambda/Runtime/Builder.pm.in
+	- pod, exit with the command's status
+	(cmd_teardown_lambda): show what was kept
+	(cmd_build_lambda): show expiration
+	(_kept_resources, _expiration, _recipient_domains): new
+	(_run_pipeline)
+	- list steps that failed in a teardown and return an error
+	- keep the status pipe open for any descriptor number
+	* lib/Amazon/Lambda/Runtime/Builder/Helper.pm.in
+	- lifecycle commands, pod
+	(_is_not_found): new
+	(main): report the step if a command dies
+	* lib/Amazon/Lambda/Runtime/Builder/Role/S3.pm.in
+	(cmd_s3_get_lifecycle_rule, cmd_s3_put_lifecycle_rule, cmd_s3_delete_lifecycle_rule): new
+	* lib/Amazon/Lambda/Runtime/Builder/Role/CheckDeps.pm.in, Role/Config.pm.in: expire_days
+
+	[tests]:
+	* t/lifecycle.t, t/report.t: new
+
 	[1.8.0-3]:
 	* share/sns.mk
 	(_lambda-sns-teardown): delete function, role and repository

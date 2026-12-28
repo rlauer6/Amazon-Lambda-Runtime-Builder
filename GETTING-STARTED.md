@@ -911,6 +911,21 @@ should skip the object named `AMAZON_SES_SETUP_NOTIFICATION`, which SES
 writes when the rule is created. Teardown deletes the rule first, then
 does the `s3-direct` teardown.
 
+**Deleting old files (`s3-direct`, `s3-sqs` and `ses-s3`).** Add
+`expire_days` to have S3 delete files after a number of days:
+
+```yaml
+trigger:
+  bucket: my-input-bucket
+  prefix: incoming/
+  expire_days: 30
+```
+
+It covers only files under `prefix` — or *every* file in the bucket if
+there is no prefix — and never changes the bucket's other lifecycle
+rules. Remove the line and build again to delete the rule. Teardown keeps
+it along with the bucket.
+
 **Private networking (all trigger types).** To reach private resources,
 configure existing network resources under `lambda.vpc`:
 
@@ -1884,6 +1899,7 @@ every type.
 | `trigger.bucket` | `BUCKET_NAME` | — | ✔ | s3-sqs, s3-direct, ses-s3 |
 | `trigger.prefix` | `KEY_PREFIX` | — | | s3-sqs, s3-direct, ses-s3 |
 | `trigger.event` | `S3_EVENT` | `s3:ObjectCreated:*` | | s3-sqs, s3-direct, ses-s3 |
+| `trigger.expire_days` | `EXPIRE_DAYS` | — | | s3-sqs, s3-direct, ses-s3 |
 | `trigger.recipients` | `SES_RECIPIENTS` | — | ✔ | ses-s3 |
 | `trigger.rule_name` | `RECEIPT_RULE_NAME` | `$(FUNCTION_NAME)` | | ses-s3 |
 | `trigger.queue.name` | `QUEUE_NAME` | `lambda-runtime` | | sqs, s3-sqs |

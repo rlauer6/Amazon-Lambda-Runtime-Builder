@@ -65,6 +65,7 @@ $(CACHE_DIR)/lambda-s3-trigger: \
 
 .PHONY: lambda-s3-pipeline
 lambda-s3-pipeline: \
+    $(S3_LIFECYCLE) \
     $(CACHE_DIR)/lambda-s3-trigger ## full s3-direct infrastructure
 
 .PHONY: _lambda-s3-teardown

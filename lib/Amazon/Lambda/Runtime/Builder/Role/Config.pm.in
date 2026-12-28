@@ -421,6 +421,10 @@ sub _validate_constraints {
 
   $check{$trigger_type}->($provided);
 
+  if ( ( $provided->{EXPIRE_DAYS} // 1 ) !~ /\A[1-9]\d*\z/xsm ) {
+    push @warnings, sprintf 'EXPIRE_DAYS (%s) must be a whole number greater than 0', $provided->{EXPIRE_DAYS};
+  }
+
   return @warnings;
 }
 

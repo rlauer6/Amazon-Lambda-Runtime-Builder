@@ -39,6 +39,7 @@ help: ## show this help message
 	@echo "  SES_RECIPIENTS=addresses        comma-separated addresses or domains for ses-s3"
 	@echo "  RECEIPT_RULE_NAME=name          SES receipt rule name (default: FUNCTION_NAME)"
 	@echo "  CREATE_RULE_SET=true            create a receipt rule set if none is active"
+	@echo "  EXPIRE_DAYS=days                delete files from the S3 bucket after this many days"
 	@echo "  QUEUE_NAME=name                 SQS queue name (default: lambda-runtime)"
 	@echo "  DLQ_NAME=name                   SQS dead letter queue name (default: QUEUE_NAME-dlq)"
 	@echo "  BATCH_SIZE=n                    SQS batch size (default: 1)"

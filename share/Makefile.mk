@@ -393,6 +393,11 @@ invoke: $(CACHE_DIR)/lambda-function $(PAYLOAD) ## invoke Lambda function with t
 	$(NO_ECHO)alr-helper invoke-function $(FUNCTION_NAME) $(PAYLOAD)
 
 ########################################################################
+# S3 lifecycle rule - must come before the pipelines that use it
+########################################################################
+include $(FRAMEWORK_DIR)/lifecycle.mk
+
+########################################################################
 # SNS
 #   make TOPIC_NAME=my-topic FUNCTION_NAME=my-fn lambda-sns-pipeline
 #   make lambda-sns-teardown
@@ -469,6 +474,7 @@ CLEANFILES = \
     $(CACHE_DIR)/lambda-sns-trigger \
     $(CACHE_DIR)/sqs-queue \
     $(CACHE_DIR)/s3-bucket \
+    $(CACHE_DIR)/s3-lifecycle-rule \
     $(CACHE_DIR)/ses-rule-set \
     $(CACHE_DIR)/ses-bucket-policy \
     $(CACHE_DIR)/ses-receipt-rule \

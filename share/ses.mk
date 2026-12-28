@@ -63,6 +63,7 @@ $(CACHE_DIR)/ses-receipt-rule: \
 
 .PHONY: lambda-ses-pipeline
 lambda-ses-pipeline: \
+    $(S3_LIFECYCLE) \
     $(CACHE_DIR)/ses-receipt-rule ## full ses-s3 infrastructure
 
 # Delete the rule first, and stop if that fails. Otherwise SES would keep

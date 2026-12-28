@@ -14,6 +14,7 @@
 * [OPTIONS](#options)
 * [CONFIGURATION](#configuration)
   * [Trigger types](#trigger-types)
+  * [Deleting old files](#deleting-old-files)
   * [Receiving mail](#receiving-mail)
   * [VPC configuration](#vpc-configuration)
   * [lambda.yml structure](#lambdayml-structure)
@@ -99,7 +100,9 @@ directory.
 full pipeline, with live progress and a timestamped build log. Abbreviate
 as `build`.
 - **teardown-lambda** - tears the deployment down (same progress and
-logging). Abbreviate as `teardown`.
+logging). It removes as much as it can, lists any steps that failed, and
+shows what it kept because it holds data or may be shared, such as a bucket.
+Exits with an error if anything failed. Abbreviate as `teardown`.
 - **check** - verifies that required system tools are present on
 your `PATH` and confirms that your AWS credentials have sufficient
 permissions to build and deploy.
@@ -383,6 +386,34 @@ A Function URL with streaming responses is also available for any function
 (see `lambda-function-url` and `test-streaming` in ["MAKEFILE TARGETS"](#makefile-targets));
 it is independent of `TRIGGER_TYPE`.
 
+## Deleting old files
+
+A trigger with a bucket can delete files after a number of days:
+
+    trigger:
+      type: s3-direct
+      bucket: my-input-bucket
+      prefix: incoming/
+      expire_days: 30
+
+The build adds an S3 lifecycle rule, named for the function, that covers
+only files under `prefix`. **Without a prefix it covers every file in the
+bucket.** The build and `show-deployment` tell you which. The bucket's other
+rules are never changed. AWS applies lifecycle rules about once a day, and a
+new rule also applies to files that are already there.
+
+Change `expire_days` and build again to update the rule, or remove it to
+delete the rule. If you have never set it, the builder does not look at the
+bucket's lifecycle rules.
+
+For anything else, such as storage classes or old versions, see
+`put-lifecycle-rule` in [Amazon::Lambda::Runtime::Builder::Helper](https://metacpan.org/pod/Amazon%3A%3ALambda%3A%3ARuntime%3A%3ABuilder%3A%3AHelper).
+
+Teardown keeps the rule with the bucket, so that files left behind are
+still deleted. To remove it:
+
+    alr-helper delete-lifecycle-rule my-input-bucket function-name
+
 ## Receiving mail
 
 The `ses-s3` trigger runs your Lambda for each message that SES receives:
@@ -499,6 +530,7 @@ Trigger-specific `trigger:` keys, by `type`:
       type: s3-sqs
       bucket: ...          # source S3 bucket (BUCKET_NAME) - required
       prefix: ...          # key prefix filter (KEY_PREFIX)
+      expire_days: ...     # delete files after this many days (EXPIRE_DAYS)
       event: ...           # S3 event type (S3_EVENT)
       queue:
         name: ...                     # (QUEUE_NAME)
@@ -516,6 +548,7 @@ Trigger-specific `trigger:` keys, by `type`:
       type: s3-direct
       bucket: ...          # source S3 bucket (BUCKET_NAME) - required
       prefix: ...          # key prefix filter (KEY_PREFIX)
+      expire_days: ...     # delete files after this many days (EXPIRE_DAYS)
       event: ...           # S3 event type (S3_EVENT)
 
     # ses-s3
@@ -523,6 +556,7 @@ Trigger-specific `trigger:` keys, by `type`:
       type: ses-s3
       bucket: ...          # bucket that SES saves mail to (BUCKET_NAME) - required
       prefix: ...          # key prefix (KEY_PREFIX)
+      expire_days: ...     # delete mail after this many days (EXPIRE_DAYS)
       recipients: [...]    # addresses or domains (SES_RECIPIENTS) - required
       rule_name: ...       # receipt rule name (RECEIPT_RULE_NAME; default lambda.name)
 
@@ -1164,6 +1198,9 @@ listener rules (`CreateTargetGroup`, `RegisterTargets`, `CreateRule`,
 bucket policy permissions for projects that use this trigger. With
 `CREATE_RULE_SET=true` you also need `ses:CreateReceiptRuleSet` and
 `ses:SetActiveReceiptRuleSet`.
+- **Deleting old files** (`expire_days`): `check` verifies
+`s3:GetLifecycleConfiguration` and `s3:PutLifecycleConfiguration` for
+projects that use it.
 - **Inline custom policies** (`custom-policies.json`):
 `iam:PutRolePolicy` and `iam:GetRolePolicy`.
 - **Teardown**: `iam:DetachRolePolicy`, `iam:ListRolePolicies`,

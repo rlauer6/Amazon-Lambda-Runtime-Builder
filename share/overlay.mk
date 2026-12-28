@@ -36,7 +36,7 @@ overlay-teardown: ## delete overlay ECR repo and clear sentinels
 	$(NO_ECHO)alr-helper report-step $@ start; \
 	overlay_uri="$$(cat $(CACHE_DIR)/overlay-ecr-repo 2>/dev/null)"; \
 	if [[ -n "$$overlay_uri" ]]; then \
-	    alr-helper --report-step $@ delete-repository $(OVERLAY) || true; \
+	    alr-helper --report-step $@ delete-repo $(OVERLAY) || true; \
 	fi; \
 	rm -f $(CACHE_DIR)/overlay $(CACHE_DIR)/overlay-ecr-repo
 	alr-helper report-step $@ done ok; \

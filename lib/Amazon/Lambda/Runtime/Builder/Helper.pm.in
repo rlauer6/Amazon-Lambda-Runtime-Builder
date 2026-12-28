@@ -176,30 +176,10 @@ sub _handle_return {
     if !$report_step;
 
   my $step_status = choose {
-    if ( !$err || !blessed $err ) {
-      return $status eq $SUCCESS ? 'ok' : 'fail';
-    }
+    return 'ok'
+      if !$err && $status eq $SUCCESS;
 
-    my $message = $err->get_response;
-
-    my $err_code = $err->get_error;
-
-    return 'not-found'
-      if $err_code && $err_code eq '404';
-
-    return 'fail'
-      if !ref $message;  # let's not guess
-
-    return 'not-found'
-      if ref $message->{Error} && $message->{Error}->{Code} eq 'NoSuchEntity';
-
-    return 'not-found'
-      if $message->{__type} && $message->{__type} =~ /notfound/xsmi;
-
-    return 'not-found'
-      if $message->{message} && $message->{message} =~ /does\snot\sexist/xsmi;
-
-    return 'fail';
+    return $self->_is_not_found($err) ? 'not-found' : 'fail';
   };
 
   my $step = $self->command;
@@ -207,6 +187,38 @@ sub _handle_return {
   $self->cmd_report_step( $report_step, $step, $step_status );
 
   return $status;
+}
+
+########################################################################
+# Services and modules all say this differently.
+########################################################################
+sub _is_not_found {
+########################################################################
+  my ( $self, $err ) = @_;
+
+  return $FALSE
+    if !$err;
+
+  return $err =~ /HTTP\s404\b|\bNoSuch[[:upper:]]/xsm ? $TRUE : $FALSE
+    if !blessed $err || !$err->can('get_response');
+
+  return $TRUE
+    if ( $err->get_error // q{} ) eq '404';
+
+  my $rsp = $err->get_response;
+
+  return $FALSE
+    if !ref $rsp || reftype($rsp) ne 'HASH';  # let's not guess
+
+  my $details = ref $rsp->{Error} ? $rsp->{Error} : $rsp;
+
+  my $code    = $details->{Code}    // $details->{__type}  // q{};
+  my $message = $details->{Message} // $details->{message} // q{};
+
+  return $TRUE
+    if $code =~ /NoSuch|NotFound|NotExist|NonExistent/xsmi;
+
+  return $message =~ /does\snot\sexist/xsmi ? $TRUE : $FALSE;
 }
 
 ########################################################################
@@ -484,6 +496,7 @@ sub main {
     'delete-eventsource-mappings'      => \&cmd_lambda_delete_eventsource_mappings,
     'delete-function'                  => \&cmd_lambda_delete_function,
     'delete-function-url-config'       => \&cmd_lambda_delete_function_url_config,
+    'delete-lifecycle-rule'            => \&cmd_s3_delete_lifecycle_rule,
     'delete-log-group'                 => \&cmd_logs_delete_log_group,
     'delete-queue'                     => \&cmd_sqs_delete_queue,
     'delete-receipt-rule'              => \&cmd_ses_delete_receipt_rule,
@@ -520,6 +533,7 @@ sub main {
     'get-function-url-config'          => \&cmd_lambda_get_function_url_config,
     'get-lambda-policy'                => \&cmd_lambda_get_policy,
     'get-lifecycle-policy'             => \&cmd_ecr_get_lifecycle_policy,
+    'get-lifecycle-rule'               => \&cmd_s3_get_lifecycle_rule,
     'get-login-password'               => \&cmd_ecr_get_login_password,
     'get-meta'                         => \&cmd_get_meta,
     'get-queue-arn'                    => \&cmd_sqs_get_queue_arn,
@@ -543,6 +557,7 @@ sub main {
     'put-function-concurrency'         => \&cmd_lambda_put_function_concurrency,
     'put-lambda-target'                => \&cmd_eventbridge_put_lambda_target,
     'put-lifecycle-policy'             => \&cmd_ecr_put_lifecycle_policy,
+    'put-lifecycle-rule'               => \&cmd_s3_put_lifecycle_rule,
     'put-retention-policy'             => \&cmd_logs_put_retention_policy,
     'put-role-policies'                => \&cmd_iam_put_role_policies,
     'put-rule-expression'              => \&cmd_eventbridge_put_rule_expression,
@@ -589,7 +604,15 @@ sub main {
     default_options => { wait => 60 },
   );
 
-  my $exit_code = $cli->run;
+  my $exit_code = eval { return $cli->run; };
+
+  # A command that dies must report its step like one that fails
+  if ( my $err = $EVAL_ERROR ) {
+    print {*STDERR} $err;
+
+    return $cli->_handle_return( $FAILURE, $err );
+  }
+
   $exit_code = defined $exit_code && $exit_code =~ /^\d/xsm ? $exit_code : 1;
 
   return $exit_code;
@@ -1045,6 +1068,10 @@ configure prerequisites), to stdout or to C<--output>.
 
 [write] Create an S3 bucket.
 
+=item B<delete-lifecycle-rule> I<bucket-name> I<rule-id>
+
+[write] Delete one lifecycle rule and keep the bucket's other rules.
+
 =item B<get-bucket-notification> I<bucket-name>
 
 [read] Show a bucket's notification configuration.
@@ -1053,6 +1080,11 @@ configure prerequisites), to stdout or to C<--output>.
 
 [read] Show a bucket's policy. Prints nothing if the bucket has none.
 
+=item B<get-lifecycle-rule> I<bucket-name> [I<rule-id>]
+
+[read] Show one lifecycle rule, or all of the bucket's rules. Prints
+nothing if there are none.
+
 =item B<list-buckets> [I<bucket-name>]
 
 [read] List buckets, or check for one by name.
@@ -1060,6 +1092,20 @@ configure prerequisites), to stdout or to C<--output>.
 =item B<put-bucket-notification> I<bucket-name> [I<key:value> ...]
 
 [write] Configure a bucket's event notifications (to a Lambda or an SQS queue).
+
+=item B<put-lifecycle-rule> I<bucket-name> I<rule-id> C<days:>I<number> C<prefix:>[I<prefix>]
+
+[write] Delete files under the prefix after a number of days. The prefix
+must be given, but it may be empty: C<prefix:> by itself means every file in
+the bucket. The bucket's other rules are kept.
+
+For anything else that S3 supports, such as storage classes, old versions
+and tags, put the rule in a file:
+
+  alr-helper put-lifecycle-rule my-bucket file://rule.json
+
+The file contains one rule in the format that AWS documents for
+C<aws s3api put-bucket-lifecycle-configuration>. It must have an C<ID>.
 
 =item B<remove-bucket-notification> I<bucket-name>
 
