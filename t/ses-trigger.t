@@ -202,7 +202,6 @@ subtest 'scaffold' => sub {
     dist_dir     => $share,
     trigger_type => 'ses-s3',
     project_path => 'lib/Example',
-    policies     => $policies,
     parameters   => {
       module_name  => 'Example::Handler',
       project_name => 'example',
@@ -211,7 +210,6 @@ subtest 'scaffold' => sub {
       topic_name   => 'example-topic',
     },
   );
-  $builder->_install_lambda_config( $install_dir, 'ses-s3', $policies );
 
   my $config = YAML::Tiny->read("$install_dir/lambda.yml")->[0];
   is( $config->{trigger}->{type},   'ses-s3',       'installed trigger' );

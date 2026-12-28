@@ -60,8 +60,6 @@ sub on_s3_event {
     return;
   }
 
-  $logger->info( Dumper( [ response => $response ] ) );
-
   my $obj = $response->{content};
 
   my $obj_len = length $obj;

@@ -9,35 +9,31 @@ use parent qw(Amazon::Lambda::Runtime);
 
 use Amazon::Lambda::Runtime::Event qw(:all);
 
-# uncomment to register an additional event handler
-@alb@__PACKAGE__->register_event_handler( $EVENT_ALB => '@module_name@::Event::ALB' );
-@sqs@__PACKAGE__->register_event_handler( $EVENT_SQS => '@module_name@::Event::SQS' );
-@s3-sqs@__PACKAGE__->register_event_handler( $EVENT_SQS => '@module_name@::Event::SQS' );
-@sns@__PACKAGE__->register_event_handler( $EVENT_SNS => '@module_name@::Event::SNS' );
-@s3-direct@__PACKAGE__->register_event_handler( $EVENT_S3 => '@module_name@::Event::S3' );
-@ses-s3@__PACKAGE__->register_event_handler( $EVENT_S3 => '@module_name@::Event::S3' );
-@eventbridge@__PACKAGE__->register_event_handler( $EVENT_EVENTBRIDGE => '@module_name@::Event::EventBridge' );
+__PACKAGE__->register_event_handler( $@event_constant@ => '@module_name@::Event::@event_class@' );
 
+@streaming@
 ########################################################################
 sub handler {
 ########################################################################
   my ( $self, $event, $context ) = @_;
 
-  # streaming test — only fires for Function URL invocations
-  # which have no Records and no detail-type
-  if ( !$event->{Records} && !$event->{'detail-type'} ) {
-    return sub {
-      my ($writer) = @_;
-      $writer->write('{"chunk":1,"message":"Hello from streaming Perl Lambda!"}');
-      $writer->write('{"chunk":2,"message":"Still streaming..."}');
-      $writer->close;
-    };
-  }
+  # Function URL requests get a streaming response. Everything else goes
+  # to the event handler.
+  my $request = $event->{requestContext} // {};
 
-  # delegate everything else to the base class registry dispatch
-  return $self->SUPER::handler( $event, $context );
+  return $self->SUPER::handler( $event, $context )
+    if !$request->{http};
+
+  return sub {
+    my ($writer) = @_;
+
+    $writer->write('{"chunk":1,"message":"Hello from streaming Perl Lambda!"}');
+    $writer->write('{"chunk":2,"message":"Still streaming..."}');
+    $writer->close;
+  };
 }
 
+@end_streaming@
 1;
 
 __END__
@@ -46,11 +42,11 @@ __END__
 
 =head1 NAME
 
-@app_name@::Lambda::Handler - Lambda event handler for @app_name@
-
-=head1 SYNOPSIS
+@module_name@ - Lambda function for @trigger_type@ events
 
 =head1 DESCRIPTION
+
+Sends events to L<@module_name@::Event::@event_class@>.
 
 =head1 AUTHOR
 

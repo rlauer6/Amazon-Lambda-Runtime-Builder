@@ -54,11 +54,11 @@ deployment toolchain for Perl Lambda container images
 
 # SYNOPSIS
 
-    # Scaffold a new project in the current directory
-    alr-builder install
+    # Create a project that handles files as they arrive in S3
+    alr-builder install MyApp s3-direct
 
-    # Scaffold into a specific directory
-    alr-builder install --install-dir /path/to/my-lambda
+    # Create it in a specific directory
+    alr-builder install --install-dir /path/to/my-lambda MyApp s3-direct
 
     # Verify tools and IAM permissions before your first build
     alr-builder check
@@ -175,7 +175,21 @@ For example, executing:
     alr-builder install MyApp s3-direct
 
 ...will create an S3-triggered project with the default permissions associated
-with `s3-direct`.
+with `s3-direct`. It creates only the files for that trigger:
+
+    lib/MyApp/Lambda/Handler.pm            - sends events to the class below
+    lib/MyApp/Lambda/Handler/Event/S3.pm   - your code goes in on_s3_event
+    lambda.yml                             - configuration
+    policies                               - AWS managed policies for the role
+    Makefile.builder, project.mk, build-mirrors
+
+With `--streaming` the handler also has an example of a streaming response
+for a Function URL. See ["Function URL / streaming"](#function-url--streaming).
+
+`install` never replaces a file that you may have changed, unless you use
+`--force`. To handle another type of event in the same project, run it again
+with that trigger type. It adds the event class and shows you the line to add
+to your handler.
 
 ### Extra permissions
 
@@ -333,8 +347,18 @@ with no default) - fields matching their default are omitted, since
 
 - `--force|-f`
 
-    Overwrite scaffold files during `install` that would otherwise be
-    preserved by their manifest policy.
+    Do not ask before `install` creates a project, and replace files that are
+    already there, including your handler, `lambda.yml` and `policies`.
+
+- `--streaming`
+
+    Include an example of a streaming response in the handler that `install`
+    creates.
+
+- `--alb-path` PATH
+
+    Path for the `alb` trigger in the `lambda.yml` that `install` creates.
+    Default: `/health`.
 
 - `--log-level|-l` LEVEL
 
@@ -1020,6 +1044,9 @@ types.
 - `INVOKE_MODE`
 
     Lambda Function URL invoke mode. Default: `RESPONSE_STREAM`.
+
+`make test-streaming` needs a handler that returns a code reference for a
+Function URL request. `alr-builder install --streaming` creates one.
 
 # MAKEFILE TARGETS
 

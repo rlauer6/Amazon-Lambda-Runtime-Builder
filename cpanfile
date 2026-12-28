@@ -27,4 +27,3 @@ requires "Role::Tiny", "2.002004";
 requires "URI::Escape", "5.34";
 requires "YAML::Tiny", "1.76";
 requires "parent", "0.241";
-suggests "a", "";

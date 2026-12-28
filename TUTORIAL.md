@@ -35,9 +35,8 @@ credentials._
     cd MyApp-Lambda-Handler
 
 `install` drops a starter project into
-`{project-name}-Lambda-Handler/`: a handler with event stubs already
-written (including the S3 one you'll use,
-`lib/MyApp/Lambda/Handler/Event/S3.pm`), the `make` (`project.mk`)
+`{project-name}-Lambda-Handler/`: a handler, the S3 event module
+you'll edit (`lib/MyApp/Lambda/Handler/Event/S3.pm`), the `make` (`project.mk`)
 build integration, a managed-policy list (`policies`), and a
 `lambda.yml` configured for the selected trigger type (`s3-direct`).
 

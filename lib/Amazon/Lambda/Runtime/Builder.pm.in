@@ -1104,7 +1104,8 @@ sub main {
     log-level|l=s
     profile|p=s
     route53-profile|dns-profile=s
-    alb-path|=s
+    alb-path=s
+    streaming
     queue-name|q=s
     topic-name|t=s
     force|f
@@ -1136,11 +1137,11 @@ deployment toolchain for Perl Lambda container images
 
 =head1 SYNOPSIS
 
-  # Scaffold a new project in the current directory
-  alr-builder install
+  # Create a project that handles files as they arrive in S3
+  alr-builder install MyApp s3-direct
 
-  # Scaffold into a specific directory
-  alr-builder install --install-dir /path/to/my-lambda
+  # Create it in a specific directory
+  alr-builder install --install-dir /path/to/my-lambda MyApp s3-direct
 
   # Verify tools and IAM permissions before your first build
   alr-builder check
@@ -1266,7 +1267,21 @@ For example, executing:
   alr-builder install MyApp s3-direct
 
 ...will create an S3-triggered project with the default permissions associated
-with C<s3-direct>.
+with C<s3-direct>. It creates only the files for that trigger:
+
+  lib/MyApp/Lambda/Handler.pm            - sends events to the class below
+  lib/MyApp/Lambda/Handler/Event/S3.pm   - your code goes in on_s3_event
+  lambda.yml                             - configuration
+  policies                               - AWS managed policies for the role
+  Makefile.builder, project.mk, build-mirrors
+
+With C<--streaming> the handler also has an example of a streaming response
+for a Function URL. See L</Function URL E<sol> streaming>.
+
+C<install> never replaces a file that you may have changed, unless you use
+C<--force>. To handle another type of event in the same project, run it again
+with that trigger type. It adds the event class and shows you the line to add
+to your handler.
 
 =head3 Extra permissions
 
@@ -1438,8 +1453,18 @@ credential lookups performed by C<check>.
 
 =item C<--force|-f>
 
-Overwrite scaffold files during C<install> that would otherwise be
-preserved by their manifest policy.
+Do not ask before C<install> creates a project, and replace files that are
+already there, including your handler, C<lambda.yml> and C<policies>.
+
+=item C<--streaming>
+
+Include an example of a streaming response in the handler that C<install>
+creates.
+
+=item C<--alb-path> PATH
+
+Path for the C<alb> trigger in the C<lambda.yml> that C<install> creates.
+Default: C</health>.
 
 =item C<--log-level|-l> LEVEL
 
@@ -2208,6 +2233,9 @@ instead of those in C<POLICIES_FILE>.
 Lambda Function URL invoke mode. Default: C<RESPONSE_STREAM>.
 
 =back
+
+C<make test-streaming> needs a handler that returns a code reference for a
+Function URL request. C<alr-builder install --streaming> creates one.
 
 =head1 MAKEFILE TARGETS
 

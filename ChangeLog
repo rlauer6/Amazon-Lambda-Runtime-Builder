@@ -1,5 +1,32 @@
 Sun Dec 27 17:04:40 2026  Rob Lauer  <rclauer@gmail.com>
 
+	[1.8.0-9]:
+	* share/MANIFEST.json: events, templates by trigger
+	* share/Handler.pm.tmpl: register one event, streaming is optional
+	* share/ALB.pm.tmpl: rewritten, did not work
+	* share/S3.pm.tmpl: don't log the file's contents
+	* share/payload-alb.json: /health
+	* GETTING-STARTED.md: docs
+
+	[code]:
+	* lib/Amazon/Lambda/Runtime/Builder/Role/Install.pm.in
+	- create only the files for the trigger, never replace yours without --force
+	(cmd_install): write nothing until confirmed, allow any directory
+	(_install_templates): write lambda.yml, optional streaming example
+	(_extra_permissions): die if a permission is invalid
+	(_fill_template, _render_install): new
+	(_write_policies): renamed to _policies, no longer writes the file
+	(_check_install_dir, _install_lambda_config, tree): removed
+	* lib/Amazon/Lambda/Runtime/Builder.pm.in: --streaming, --alb-path, pod
+	* lib/Amazon/Lambda/Runtime/Builder/Role/Route53.pm.in
+	(cmd_route53_delete_dns_record): reword message, scandeps read it as code
+	* lib/Amazon/Lambda/Runtime/Builder/Tutorial.pm.in: pod
+
+	[tests]:
+	* t/install.t: new
+	* t/ses-trigger.t, t/sqs-trigger.t
+	- remove calls to _install_lambda_config, policies argument
+
 	[1.8.0-8]:
 	* share/lambda-mapping.yml: route53.profile
 	* GETTING-STARTED.md: docs

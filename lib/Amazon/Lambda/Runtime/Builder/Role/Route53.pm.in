@@ -282,7 +282,7 @@ sub cmd_route53_delete_dns_record {
     my $zone_id = $options->{zone} // _zone_id( $self->_route53_find_zone($name) );
     my @records = $self->_route53_get_records( $zone_id, $name, uc $type );
 
-    die sprintf "ERROR: there are %d %s records for %s that use a routing policy - not deleting them\n",
+    die sprintf "ERROR: there are %d %s records for %s with a routing policy - not deleting them\n",
       scalar @records, uc $type, $name
       if @records > 1;
 

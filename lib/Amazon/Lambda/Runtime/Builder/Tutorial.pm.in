@@ -50,9 +50,8 @@ credentials.>
   cd MyApp-Lambda-Handler
 
 C<install> drops a starter project into
-C<{project-name}-Lambda-Handler/>: a handler with event stubs already
-written (including the S3 one you'll use,
-F<lib/MyApp/Lambda/Handler/Event/S3.pm>), the C<make> (F<project.mk>)
+C<{project-name}-Lambda-Handler/>: a handler, the S3 event module
+you'll edit (F<lib/MyApp/Lambda/Handler/Event/S3.pm>), the C<make> (F<project.mk>)
 build integration, a managed-policy list (F<policies>), and a
 C<lambda.yml> configured for the selected trigger type (C<s3-direct>).
 

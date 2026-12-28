@@ -259,7 +259,7 @@ no bucket, no queue, no topic, just a schedule.
 
 ### 4.1 Scaffold the project
 
-Create a directory and insatall the scaffold into it:
+Create the project:
 
 ```
 alr-builder install HelloLambda --install-dir hello-lambda
@@ -273,19 +273,15 @@ A handful of files land, and it's worth knowing what each is before
 you touch them:
 
 - **`lib/HelloLambda/Lambda/Handler.pm`** — your handler class. It
-  already registers the `eventbridge` trigger (the one you asked for);
-  the registration lines for the other event types are present
-  but commented out, so switching or adding a trigger later is a
-  one-line edit rather than a re-scaffold.
-- **`lib/HelloLambda/Lambda/Event/EventBridge.pm`** — the event module
+  already registers the `eventbridge` trigger. To handle another type of
+  event later, run `install` again with that trigger type. It adds the
+  event module, leaves your files alone, and shows you the line to add
+  here.
+- **`lib/HelloLambda/Lambda/Handler/Event/EventBridge.pm`** — the event module
   for your trigger, with a working `on_event` that logs the event and
   its detail. This is what you'll edit in the next step.
-- **`lib/HelloLambda/Lambda/Event/{SQS,SNS,S3,ALB}.pm`** — the same
-  for the other event types, generated but unregistered. Ignore
-  them for now; they cost nothing sitting unused.
-- **`lambda.yaml`** — already has `image.handler` and `trigger.type`
-  filled in for you, copied from the `eventbridge` reference
-  config. You'll add one value to it in 4.3.
+- **`lambda.yml`** — already has `image.handler` and `trigger.type`
+  filled in for you. You'll add one value to it in 4.3.
 - **`policies`** — the AWS managed-policy ARNs attached to your
   function's execution role. The default entry grants CloudWatch
   logging, which is all this function needs.
@@ -301,12 +297,12 @@ project-local to maintain.
 
 ### 4.2 Write a trivial handler
 
-Open `lib/HelloLambda/Lambda/Event/EventBridge.pm`. It already does
+Open `lib/HelloLambda/Lambda/Handler/Event/EventBridge.pm`. It already does
 something reasonable — logs the event's detail-type, source, and
 payload:
 
 ```perl
-package HelloLambda::Lambda::Event::EventBridge;
+package HelloLambda::Lambda::Handler::Event::EventBridge;
 
 use strict;
 use warnings;
@@ -684,7 +680,7 @@ Because this lives in `handler` itself, a handler that streams for
 Function URL invocations but dispatches normally for everything else
 overrides `handler`, returns the code reference when the event looks
 like a Function URL request, and otherwise defers to the inherited
-dispatch — which is precisely the shape of the scaffolded template.
+dispatch. `alr-builder install --streaming` creates a handler like that.
 
 **What every handler has.** Inside any `on_*` method,
 `$self->get_logger` returns the runtime's `Log::Log4perl` logger
@@ -1697,7 +1693,7 @@ prints the response — the fastest way to confirm a change works
 without waiting for the real trigger to fire. To send a specific
 event, drop a `payload-<trigger>.json` in the project or pass
 `PAYLOAD=your-file.json`. For a function exposing a streaming Function
-URL, `make test-streaming` exercises the streaming path with `curl`
+URL (see `alr-builder install --streaming`), `make test-streaming` exercises the streaming path with `curl`
 instead.
 
 ### 12.7 Tearing down versus cleaning

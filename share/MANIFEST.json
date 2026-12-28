@@ -5,19 +5,18 @@
     },
     "templates": [
         "Handler.pm.tmpl",
-        "Handler/Event/SNS.pm.tmpl",
-        "Handler/Event/S3.pm.tmpl",
-        "Handler/Event/SQS.pm.tmpl",
-        "Handler/Event/ALB.pm.tmpl",
-        "Handler/Event/EventBridge.pm.tmpl",
-        "lambda-alb.yaml.tmpl",
-        "lambda-eventbridge.yaml.tmpl",
-        "lambda-s3-direct.yaml.tmpl",
-        "lambda-s3-sqs.yaml.tmpl",
-        "lambda-ses-s3.yaml.tmpl",
-        "lambda-sqs.yaml.tmpl",
-        "lambda-sns.yaml.tmpl"
+        "Handler/Event/@event_class@.pm.tmpl",
+        "lambda-@trigger_type@.yaml.tmpl"
     ],
+    "events": {
+        "alb":         { "class": "ALB",         "constant": "EVENT_ALB",         "method": "on_request" },
+        "eventbridge": { "class": "EventBridge", "constant": "EVENT_EVENTBRIDGE", "method": "on_event" },
+        "s3-direct":   { "class": "S3",          "constant": "EVENT_S3",          "method": "on_s3_event" },
+        "s3-sqs":      { "class": "SQS",         "constant": "EVENT_SQS",         "method": "on_message" },
+        "ses-s3":      { "class": "S3",          "constant": "EVENT_S3",          "method": "on_s3_event" },
+        "sns":         { "class": "SNS",         "constant": "EVENT_SNS",         "method": "on_notification" },
+        "sqs":         { "class": "SQS",         "constant": "EVENT_SQS",         "method": "on_message" }
+    },
     "dependencies": {
         "required": [
             "docker",
