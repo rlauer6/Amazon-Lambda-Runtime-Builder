@@ -71,6 +71,9 @@ deployment toolchain for Perl Lambda container images
     # Build and deploy the Lambda - full pipeline, with progress and logging
     alr-builder build
 
+    # Show what is deployed
+    alr-builder show-deployment
+
     # Tear it all down when finished
     alr-builder teardown
 
@@ -79,6 +82,9 @@ deployment toolchain for Perl Lambda container images
 
     # Migrate an existing lambda.env to lambda.yml
     alr-builder generate-yaml
+
+    # Work with one AWS resource, such as a DNS record, a queue or a bucket
+    alr-helper help
 
 # DESCRIPTION
 

@@ -1,5 +1,8 @@
 Sun Dec 27 17:04:40 2026  Rob Lauer  <rclauer@gmail.com>
 
+	[1.8.0-14]:
+	* lib/Amazon/Lambda/Runtime/Builder.pm.in: pod
+
 	[1.8.0-13]:
 	* GETTING-STARTED.md: docs
 	* share/help.mk: variables and defaults
