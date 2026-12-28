@@ -492,7 +492,6 @@ sub main {
 ########################################################################
   my %commands = (
     'add-permission'                   => \&cmd_lambda_add_permission,
-    'attach-policies-from-profile'     => \&cmd_iam_attach_policies_from_profile,
     'attach-policy'                    => \&cmd_iam_attach_role_policy,
     'check'                            => \&cmd_check,
     'create-alb-target-group'          => \&cmd_elbv2_create_alb_target_group,
@@ -925,10 +924,6 @@ path (regex) condition and/or forward target without recreating the rule.
 =head3 IAM Functions
 
 =over 4
-
-=item B<attach-policies-from-profile> I<role-name> I<profile-name>
-
-[write] Attach the managed policies named by a C<profiles.yml> profile.
 
 =item B<attach-policy> I<role-name> I<policy-file> [I<policy-arn> ...]
 

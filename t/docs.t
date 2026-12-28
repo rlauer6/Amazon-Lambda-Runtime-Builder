@@ -14,9 +14,6 @@ use Amazon::Lambda::Runtime::Builder::Helper;
 
 my $share = abs_path( dirname(__FILE__) . '/../share' );
 
-# Documented as not used yet
-my %UNUSED = map { $_ => 1 } qw(ROLE_PROFILE);
-
 # Set by the makefiles for themselves, or only useful for debugging
 my %INTERNAL = map { $_ => 1 } qw(FRAMEWORK_DIR LAMBDA_ENV LAMBDA_YAML NO_ECHO);
 
@@ -158,7 +155,7 @@ subtest 'make' => sub {
   my %documented = map { $_ => 1 } $help =~ /echo\s"\s\s([[:upper:]][[:upper:]\d_]+)=/xsmg,
     section( $pod, 1, 'MAKEFILE VARIABLES' ) =~ /^=item\sC<([[:upper:]][[:upper:]\d_]+)>/xsmg;
 
-  is_none( [ grep { !$UNUSED{$_} && $_ ne 'AWS_PROFILE' && $make !~ /[\$][(]$_\b/xsm } sort keys %documented ],
+  is_none( [ grep { $_ ne 'AWS_PROFILE' && $make !~ /[\$][(]$_\b/xsm } sort keys %documented ],
     'variables that do nothing' );
 
   # A misspelled variable is just empty

@@ -1,4 +1,4 @@
-version: 1.10
+version: 1.11
 
 # trigger.type values this version of lambda-mapping.yml understands.
 # generate-yaml/init() validate lambda.yaml's trigger.type against this
@@ -13,9 +13,6 @@ trigger_types:
   - alb
 
 mapping:
-  - yaml: role.profile
-    env: ROLE_PROFILE
-
   - yaml: policies.managed_file
     env: POLICIES_FILE
     default: policies

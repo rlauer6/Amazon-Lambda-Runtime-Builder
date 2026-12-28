@@ -1,13 +1,3 @@
-# ./Amazon-Lambda-Runtime-Builder/lib/Amazon/Lambda/Runtime/Builder.pm.in
-./Amazon-Lambda-Runtime-Builder/lib/Amazon/Lambda/Runtime/Builder.pm: \
-    ./lib/Amazon/Lambda/Runtime/Builder/Role/CheckDeps.pm \
-    ./lib/Amazon/Lambda/Runtime/Builder/Role/Config.pm \
-    ./lib/Amazon/Lambda/Runtime/Builder/Role/Install.pm \
-    ./lib/Amazon/Lambda/Runtime/Builder/Role/Remaining.pm \
-    ./lib/Amazon/Lambda/Runtime/Builder/Role/Route53.pm \
-    ./lib/Amazon/Lambda/Runtime/Builder/Role/S3.pm \
-    ./lib/Amazon/Lambda/Runtime/Builder/Role/SES.pm
-
 # ./lib/Amazon/Lambda/Runtime/Builder.pm.in
 ./lib/Amazon/Lambda/Runtime/Builder.pm: \
     ./lib/Amazon/Lambda/Runtime/Builder/Role/CheckDeps.pm \

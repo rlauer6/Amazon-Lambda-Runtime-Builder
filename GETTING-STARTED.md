@@ -1905,7 +1905,6 @@ every type.
 | `lambda.vpc.subnet_ids` | `VPC_SUBNET_IDS` | — | with VPC | all |
 | `lambda.vpc.security_group_ids` | `VPC_SECURITY_GROUP_IDS` | — | with VPC | all |
 | `role.name` | `ROLE_NAME` | `$(FUNCTION_NAME)-role` ‡ | | all |
-| `role.profile` | `ROLE_PROFILE` | — | | not used at present |
 | `region` | `REGION` | `us-east-1` | | all |
 | `policies.managed_file` | `POLICIES_FILE` | `policies` | | all |
 | `policies.custom_file` | `CUSTOM_POLICIES_FILE` | `custom-policies.json` | | all |

@@ -1,5 +1,20 @@
 Sun Dec 27 17:04:40 2026  Rob Lauer  <rclauer@gmail.com>
 
+	[1.8.0-15]:
+	* profiles.yml: removed
+	* share/lambda-mapping.yml: -role.profile, version 1.11
+
+	[code]:
+	* lib/Amazon/Lambda/Runtime/Builder/Role/IAM.pm.in
+	(cmd_iam_attach_policies_from_profile): removed
+	* lib/Amazon/Lambda/Runtime/Builder/Helper.pm.in
+	- -attach-policies-from-profile, pod
+	* lib/Amazon/Lambda/Runtime/Builder.pm.in: pod
+	* GETTING-STARTED.md: docs
+
+	[tests]:
+	* t/docs.t: every documented variable must be used
+
 	[1.8.0-14]:
 	* lib/Amazon/Lambda/Runtime/Builder.pm.in: pod
 

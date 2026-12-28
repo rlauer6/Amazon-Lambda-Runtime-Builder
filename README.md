@@ -219,8 +219,8 @@ after the trigger type:
     service:ro
     service:full
 
-These permission specifications select AWS managed policies from the
-profiles shipped with the builder. For example:
+These permission specifications select from the AWS managed policies that
+the builder knows. For example:
 
     alr-builder install MyApp s3-direct dynamodb:full
 
@@ -233,7 +233,7 @@ The available service categories and access levels come from the
 `ro` and `full` variants.
 
 For permissions that cannot be expressed using the supplied AWS managed
-policy profiles, custom inline IAM policies may also be provided. See
+policies, custom inline IAM policies may also be provided. See
 ["Inline custom policies"](#inline-custom-policies).
 
 ## build-lambda
@@ -642,7 +642,6 @@ Fields common to every trigger type:
       concurrency: ...     # reserved concurrency (CONCURRENCY)
     role:
       name: ...            # IAM role name (ROLE_NAME)
-      profile: ...         # not used at present (ROLE_PROFILE)
     log_retention: ...     # CloudWatch retention in days (LOG_RETENTION)
     platform_image: ...    # optional platform layer image (PLATFORM_IMAGE)
     route53:
@@ -1123,10 +1122,6 @@ types.
 - `CUSTOM_POLICIES_FILE`
 
     Inline role-policy document. Default: `custom-policies.json`.
-
-- `ROLE_PROFILE`
-
-    Not used at present. List the policies for the role in `POLICIES_FILE`.
 
 ## Triggers
 
