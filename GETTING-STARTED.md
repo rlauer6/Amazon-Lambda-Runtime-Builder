@@ -904,10 +904,10 @@ trigger:
 The pipeline does what `s3-direct` does, then allows SES to write to the
 bucket and adds a receipt rule to your active SES rule set. If you don't
 have one, build with `CREATE_RULE_SET=true`. The domain must be verified
-in SES first. When a build is done it shows the MX record that your
-domain needs, whether or not you have added it; if Route 53 manages the
-domain, `alr-helper create-mx-record example.com` adds it. That record redirects *all* mail for the domain, so use a
-subdomain if the domain already receives mail somewhere else. Your handler
+in SES first. If Route 53 manages the domain, a build tells you whether
+its mail goes to SES, and `alr-helper create-mx-record example.com` sends
+it there; otherwise the build shows the MX record to add yourself. That
+record redirects *all* mail for the domain, so use a subdomain if the domain already receives mail somewhere else. Your handler
 should skip the object named `AMAZON_SES_SETUP_NOTIFICATION`, which SES
 writes when the rule is created. Teardown deletes the rule first, then
 does the `s3-direct` teardown.

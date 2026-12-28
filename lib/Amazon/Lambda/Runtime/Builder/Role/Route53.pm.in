@@ -6,6 +6,7 @@ use warnings;
 use CLI::Simple::Constants qw(:booleans);
 use CLI::Simple::Utils qw(slurp_json);
 use English qw(-no_match_vars);
+use List::Util qw(any);
 
 use Readonly;
 Readonly::Scalar our $DEFAULT_TTL        => 300;
@@ -262,6 +263,41 @@ sub cmd_route53_delete_dns_record {
 }
 
 ########################################################################
+sub _ses_mail_server { return sprintf 'inbound-smtp.%s.amazonaws.com', $_[1]; }
+########################################################################
+
+########################################################################
+# Where Route 53 sends a domain's mail. This is better than a DNS lookup,
+# which may be answered by a private zone or from a cache.
+#
+# Returns ses, other or none and the servers, or unknown and the reason.
+########################################################################
+sub _route53_mail_status {
+########################################################################
+  my ( $self, $domain, $region ) = @_;
+
+  my $servers = eval {
+    my $zone = $self->_route53_find_zone($domain);
+    my ($record) = $self->_route53_get_records( _zone_id($zone), $domain, 'MX' );
+
+    return [ map { _dns_name( $_->{Value} =~ s/\A\s*\d+\s+//xsmr ) } @{ $record ? $record->{ResourceRecords} : [] } ];
+  };
+
+  if ( !$servers ) {
+    my ($reason) = split /\n/xsm, $EVAL_ERROR;
+
+    return ( 'unknown', $reason =~ s/\AERROR:\s*//xsmr );
+  }
+
+  return 'none'
+    if !@{$servers};
+
+  my $ses = $self->_ses_mail_server($region);
+
+  return ( ( any { $_ eq $ses } @{$servers} ) ? 'ses' : 'other', @{$servers} );
+}
+
+########################################################################
 # An MX record redirects all of a domain's mail, so never replace one.
 ########################################################################
 sub cmd_route53_create_mx_record {
@@ -273,7 +309,7 @@ sub cmd_route53_create_mx_record {
   die "ERROR: usage: create-mx-record domain [ttl:seconds] [zone:id]\n"
     if !$domain;
 
-  my $value = sprintf '10 inbound-smtp.%s.amazonaws.com', $self->get_region;
+  my $value = sprintf '10 %s', $self->_ses_mail_server( $self->get_region );
 
   my $rsp = eval {
     my $zone_id = $options->{zone} // _zone_id( $self->_route53_find_zone($domain) );

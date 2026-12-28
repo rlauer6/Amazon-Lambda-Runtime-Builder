@@ -32,6 +32,29 @@ sub get_dist_dir    { return $_[0]->{dist_dir}; }
 sub get_manifest    { return $_[0]->{manifest}; }
 sub get_config_file { return $_[0]->{config_file}; }
 sub get_logger      { return bless {}, 'Local::Logger'; }
+sub _route53        { return $_[0]->{route53}; }
+sub _ses            { return $_[0]->{ses}; }
+
+########################################################################
+package Local::Route53;
+########################################################################
+
+sub ListHostedZonesByName { return { HostedZones => [ map { { Id => $_, Name => "$_." } } keys %{ $_[0]->{mx} } ] }; }
+
+sub ListResourceRecordSets {
+  my ( $self, $request ) = @_;
+
+  my $domain  = $request->{HostedZoneId};
+  my $servers = $self->{mx}->{$domain};
+
+  return { ResourceRecordSets => [ map { { Name => "$domain.", Type => 'MX', ResourceRecords => [ { Value => $_ } ] } } @{$servers} ] };
+}
+
+########################################################################
+package Local::SES;
+########################################################################
+
+sub DescribeActiveReceiptRuleSet { return { Metadata => { Name => 'inbound' }, Rules => [] }; }
 
 ########################################################################
 package main;
@@ -218,13 +241,60 @@ subtest 'show deployment' => sub {
   is( $trigger->{type},                     'ses-s3',  'trigger type' );
   is( $trigger->{receipt_rule}->{rule_set}, 'inbound', 'rule set' );
 
+  $builder->{route53} = bless { mx => { 'example.com' => [] } }, 'Local::Route53';
+
   my $output = output_of( sub { $builder->_render_ses_s3_deployment($trigger) } );
   like( $output, qr/Recipients: \s+ help\@example.com,\sinfo\@example.com/xsm, 'recipients shown' );
   like( $output, qr/Prefix: \s+ incoming/xsm,                                  'S3 details shown' );
-  is( () = $output =~ /10\sinbound-smtp[.]us-west-2[.]amazonaws[.]com/xsmg, 1, 'one MX record for one domain' );
 
-  $output = output_of( sub { $builder->_render_mx_records(qw(a@One.com two.com .three.com)) } );
-  is_deeply( [ $output =~ /^\s\s(\S+)\s+MX/xsmg ], [qw(one.com two.com three.com)], 'addresses, domains and subdomains' );
+  my @domains = $builder->_recipient_domains(qw(a@One.com b@one.com two.com .three.com));
+  is_deeply( \@domains, [qw(one.com two.com three.com)], 'addresses, domains and subdomains' );
+
+  done_testing;
+};
+
+########################################################################
+subtest 'MX record' => sub {
+########################################################################
+  local %ENV = ( %ENV, TRIGGER_TYPE => 'ses-s3', BUCKET_NAME => 'example-mail', REGION => 'us-west-2' );
+  delete @ENV{qw(EXPIRE_DAYS KEY_PREFIX)};
+
+  $builder->{ses}     = bless {}, 'Local::SES';
+  $builder->{route53} = bless {
+    mx => {
+      'ses.com'  => ['10 inbound-smtp.us-west-2.amazonaws.com.'],
+      'none.com' => [],
+      'else.com' => ['1 smtp.google.com'],
+      'east.com' => ['10 inbound-smtp.us-east-1.amazonaws.com'],
+    }
+    },
+    'Local::Route53';
+
+  my %expected = (
+    'ses.com'  => [ qr/ses[.]com\ssends\sits\smail\sto\sSES$/xsm,                              qr/ses[.]com\sstill\ssends/xsm ],
+    'none.com' => [ qr/--region\sus-west-2\screate-mx-record\snone[.]com$/xsm,                  undef ],
+    'else.com' => [ qr/sends\sits\smail\sto\ssmtp[.]google[.]com,\sso\sSES\swill\snot/xsm, undef ],
+    'east.com' => [ qr/sends\sits\smail\sto\sinbound-smtp[.]us-east-1/xsm,                     undef ],
+    'away.com' => [ qr/no\spublic\sRoute\s53\szone.*add:\saway[.]com\s+MX/xsm,               qr/not\schecked\sfor\saway[.]com/xsm ],
+  );
+
+  foreach my $domain ( sort keys %expected ) {
+    my ( $build, $teardown ) = @{ $expected{$domain} };
+
+    like( output_of( sub { $builder->_render_mx_records("help\@$domain") } ), $build, "$domain: build" );
+
+    local $ENV{SES_RECIPIENTS} = "help\@$domain";
+    my %kept = $builder->_kept_resources;
+
+    is( $kept{'SES rule set:'}, 'inbound', "$domain: rule set" );
+
+    if ($teardown) {
+      like( $kept{'MX record:'}, $teardown, "$domain: teardown" );
+    }
+    else {
+      ok( !exists $kept{'MX record:'}, "$domain: nothing to say after a teardown" );
+    }
+  }
 
   done_testing;
 };

@@ -1,5 +1,21 @@
 Sun Dec 27 17:04:40 2026  Rob Lauer  <rclauer@gmail.com>
 
+	[1.8.0-7]:
+	* GETTING-STARTED.md: docs
+
+	[code]:
+	* deps.mk: generated
+	* lib/Amazon/Lambda/Runtime/Builder/Role/Route53.pm.in
+	(_route53_mail_status, _ses_mail_server): new
+	* lib/Amazon/Lambda/Runtime/Builder.pm.in
+	- with Role::Route53, Role::SES, pod
+	(get_region): new
+	(_render_mx_records): show where mail goes now
+	(_kept_resources): ask Route 53 and SES
+
+	[tests]:
+	* t/ses-trigger.t: MX record tests
+
 	[1.8.0-6]:
 	* share/Makefile.mk: export AWS_REGION, AWS_DEFAULT_REGION
 
@@ -10,6 +26,7 @@ Sun Dec 27 17:04:40 2026  Rob Lauer  <rclauer@gmail.com>
 	* t/region.t: new
 
 	[1.8.0-5]:
+	* GETTING-STARTED.md: docs
 
 	[code]:
 	* requires, cpanfile, deps.mk: +Amazon::API::Route53
@@ -18,7 +35,6 @@ Sun Dec 27 17:04:40 2026  Rob Lauer  <rclauer@gmail.com>
 	* lib/Amazon/Lambda/Runtime/Builder.pm.in
 	- pod
 	(_render_mx_records): show the command
-	* GETTING-STARTED.md: docs
 
 	[tests]:
 	* t/route53.t: new

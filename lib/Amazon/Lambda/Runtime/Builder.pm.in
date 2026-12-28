@@ -26,6 +26,8 @@ use Role::Tiny::With;
 with 'Amazon::Lambda::Runtime::Builder::Role::CheckDeps';
 with 'Amazon::Lambda::Runtime::Builder::Role::Config';
 with 'Amazon::Lambda::Runtime::Builder::Role::Install';
+with 'Amazon::Lambda::Runtime::Builder::Role::Route53';
+with 'Amazon::Lambda::Runtime::Builder::Role::SES';
 
 Readonly::Scalar our $LOG4PERL_CONF => <<'END_OF_CONF';
 log4perl.logger = INFO, Screen
@@ -142,6 +144,12 @@ sub cmd_teardown_lambda {
 }
 
 ########################################################################
+# The project's region, from lambda.env
+########################################################################
+sub get_region { return $ENV{REGION} || 'us-east-1'; }
+########################################################################
+
+########################################################################
 # What teardown leaves alone, because it holds data or may be shared
 ########################################################################
 sub _kept_resources {
@@ -163,15 +171,24 @@ sub _kept_resources {
   return @kept
     if $trigger_type ne 'ses-s3';
 
-  my $rule_set = sprintf '%s/ses-rule-set', $ENV{CACHE_DIR} // sprintf '.cache/%s', $ENV{FUNCTION_NAME} // q{};
+  my $rule_set = eval { return $self->_ses_active_rule_set; };
 
-  if ( -e $rule_set ) {
-    push @kept, 'SES rule set:' => slurp($rule_set) =~ s/\s+\z//xsmr;
+  if ($rule_set) {
+    push @kept, 'SES rule set:' => $rule_set->{name};
   }
 
-  my @domains = $self->_recipient_domains( split /\s*,\s*/xsm, $ENV{SES_RECIPIENTS} // q{} );
+  foreach my $domain ( $self->_recipient_domains( split /\s*,\s*/xsm, $ENV{SES_RECIPIENTS} // q{} ) ) {
+    my ( $status, $reason ) = $self->_route53_mail_status( $domain, $self->get_region );
 
-  return ( @kept, 'DNS:' => sprintf 'the MX record for %s, if you added one', join q{, }, @domains );
+    if ( $status eq 'ses' ) {
+      push @kept, 'MX record:' => "$domain still sends its mail to SES, which will reject it unless another rule accepts it";
+    }
+    elsif ( $status eq 'unknown' ) {
+      push @kept, 'MX record:' => "not checked for $domain: $reason";
+    }
+  }
+
+  return @kept;
 }
 
 ########################################################################
@@ -222,23 +239,35 @@ sub _recipient_domains {
 }
 
 ########################################################################
-# SES receives no mail until each domain has this record. We don't add it
+# SES receives no mail until each domain has an MX record. We don't add it
 # because it redirects all of the domain's mail.
 ########################################################################
 sub _render_mx_records {
 ########################################################################
   my ( $self, @recipients ) = @_;
 
-  printf "\nTo receive mail, add this MX record if you haven't already\n";
+  my $region = $self->get_region;
+  my $server = $self->_ses_mail_server($region);
+
+  print "\nMX record\n";
 
   foreach my $domain ( $self->_recipient_domains(@recipients) ) {
-    printf "  %s  MX  10 inbound-smtp.%s.amazonaws.com\n", $domain, $ENV{REGION} // 'us-east-1';
-  }
+    my ( $status, @details ) = $self->_route53_mail_status( $domain, $region );
 
-  print "\nIf Route 53 manages the domain\n";
-
-  foreach my $domain ( $self->_recipient_domains(@recipients) ) {
-    printf "  alr-helper --region %s create-mx-record %s\n", $ENV{REGION} // 'us-east-1', $domain;
+    if ( $status eq 'ses' ) {
+      printf "  %s sends its mail to SES\n", $domain;
+    }
+    elsif ( $status eq 'other' ) {
+      printf "  %s sends its mail to %s, so SES will not receive any\n", $domain, join q{, }, @details;
+    }
+    elsif ( $status eq 'none' ) {
+      printf "  %s does not receive mail yet. To send its mail to SES:\n", $domain;
+      printf "    alr-helper --region %s create-mx-record %s\n", $region, $domain;
+    }
+    else {
+      printf "  %s was not checked: %s\n", $domain, @details;
+      printf "  If you haven't already, add: %s  MX  10 %s\n", $domain, $server;
+    }
   }
 
   return;
@@ -737,7 +766,7 @@ sub _run_pipeline {
     $self->_vpc_from_env( \%ENV );
   }
 
-  my $region = $ENV{REGION} // 'us-east-1';
+  my $region = $self->get_region;
 
   if ( $ENV{AWS_REGION} && $ENV{AWS_REGION} ne $region ) {
     printf "Using region %s from the project, not %s from AWS_REGION\n", $region, $ENV{AWS_REGION};
@@ -1530,15 +1559,15 @@ To create one and make it active:
 
   CREATE_RULE_SET=true alr-builder build
 
-The builder does not change your DNS or look at it. When a build is done it
-always shows the MX record to add, even if you have added it. B<An MX record
-redirects all mail for the domain>, so don't add it to a domain that already
-receives mail somewhere else. Use a subdomain instead.
-
-If Route 53 manages the domain, this adds the record, unless the domain
-already receives mail somewhere else:
+The builder never changes your DNS, but if Route 53 manages the domain a
+build tells you whether its mail goes to SES. If the domain does not receive
+mail yet, this sends its mail to SES:
 
   alr-helper create-mx-record example.com
+
+B<An MX record redirects all mail for the domain>, so that command stops if
+the domain already receives mail somewhere else. Use a subdomain instead. If
+your DNS is managed elsewhere, the build shows the record to add there.
 
 Mail that you send on is less likely to be treated as spam if the domain
 also has DKIM, which you turn on in SES, and a DMARC record:

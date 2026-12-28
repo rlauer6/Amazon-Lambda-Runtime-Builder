@@ -2,7 +2,9 @@
 ./lib/Amazon/Lambda/Runtime/Builder.pm: \
     ./lib/Amazon/Lambda/Runtime/Builder/Role/CheckDeps.pm \
     ./lib/Amazon/Lambda/Runtime/Builder/Role/Config.pm \
-    ./lib/Amazon/Lambda/Runtime/Builder/Role/Install.pm
+    ./lib/Amazon/Lambda/Runtime/Builder/Role/Install.pm \
+    ./lib/Amazon/Lambda/Runtime/Builder/Role/Route53.pm \
+    ./lib/Amazon/Lambda/Runtime/Builder/Role/SES.pm
 
 # ./lib/Amazon/Lambda/Runtime/Builder/Helper.pm.in
 ./lib/Amazon/Lambda/Runtime/Builder/Helper.pm: \

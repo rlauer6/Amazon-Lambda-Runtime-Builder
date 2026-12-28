@@ -440,15 +440,15 @@ To create one and make it active:
 
     CREATE_RULE_SET=true alr-builder build
 
-The builder does not change your DNS or look at it. When a build is done it
-always shows the MX record to add, even if you have added it. **An MX record
-redirects all mail for the domain**, so don't add it to a domain that already
-receives mail somewhere else. Use a subdomain instead.
-
-If Route 53 manages the domain, this adds the record, unless the domain
-already receives mail somewhere else:
+The builder never changes your DNS, but if Route 53 manages the domain a
+build tells you whether its mail goes to SES. If the domain does not receive
+mail yet, this sends its mail to SES:
 
     alr-helper create-mx-record example.com
+
+**An MX record redirects all mail for the domain**, so that command stops if
+the domain already receives mail somewhere else. Use a subdomain instead. If
+your DNS is managed elsewhere, the build shows the record to add there.
 
 Mail that you send on is less likely to be treated as spam if the domain
 also has DKIM, which you turn on in SES, and a DMARC record:
