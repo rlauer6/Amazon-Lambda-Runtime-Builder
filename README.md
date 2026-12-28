@@ -319,6 +319,13 @@ with no default) - fields matching their default are omitted, since
     Configuration file to read. Defaults to `lambda.env` (falling back to the
     `LAMBDA_ENV`/`LAMBDA_YAML` environment variables).
 
+- `--route53-profile` NAME
+
+    AWS named profile for the account that manages your DNS, if it isn't the
+    account that the Lambda is in. `--dns-profile` is an alias. Overrides
+    `route53.profile` in `lambda.yml`. Used only to check where a domain's mail
+    goes for the `ses-s3` trigger. See ["Receiving mail"](#receiving-mail).
+
 - `--profile|-p` NAME
 
     AWS named profile to use for this invocation. Sets `AWS_PROFILE` for the
@@ -447,8 +454,16 @@ mail yet, this sends its mail to SES:
     alr-helper create-mx-record example.com
 
 **An MX record redirects all mail for the domain**, so that command stops if
-the domain already receives mail somewhere else. Use a subdomain instead. If
-your DNS is managed elsewhere, the build shows the record to add there.
+the domain already receives mail somewhere else. Use a subdomain instead.
+
+If another AWS account manages your DNS, name a profile for that account in
+`lambda.yml`, or use `--route53-profile`. Only DNS commands use it; the
+Lambda is still built with your usual profile:
+
+    route53:
+      profile: dns-account
+
+If your DNS is managed elsewhere, the build shows the record to add there.
 
 Mail that you send on is less likely to be treated as spam if the domain
 also has DKIM, which you turn on in SES, and a DMARC record:
@@ -524,6 +539,8 @@ Fields common to every trigger type:
       profile: ...         # named policy profile (ROLE_PROFILE)
     log_retention: ...     # CloudWatch retention in days (LOG_RETENTION)
     platform_image: ...    # optional platform layer image (PLATFORM_IMAGE)
+    route53:
+      profile: ...         # profile for the account that manages DNS (ROUTE53_PROFILE)
     overlay: ...           # optional overlay image name (OVERLAY)
     trigger:
       type: ...            # one of sqs, s3-sqs, s3-direct, ses-s3, eventbridge, sns, alb - required

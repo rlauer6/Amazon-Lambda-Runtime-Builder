@@ -1,5 +1,21 @@
 Sun Dec 27 17:04:40 2026  Rob Lauer  <rclauer@gmail.com>
 
+	[1.8.0-8]:
+	* share/lambda-mapping.yml: route53.profile
+	* GETTING-STARTED.md: docs
+
+	[code]:
+	* lib/Amazon/Lambda/Runtime/Builder/Role/Route53.pm.in
+	(_route53_profile, _profile_credentials): new
+	(_route53): use the Route 53 profile if there is one
+	* lib/Amazon/Lambda/Runtime/Builder/Helper.pm.in
+	* lib/Amazon/Lambda/Runtime/Builder.pm.in
+	- --route53-profile, --dns-profile, pod
+
+	[tests]:
+	* t/route53-profile.t: new
+	* t/ses-trigger.t: route53.profile
+
 	[1.8.0-7]:
 	* GETTING-STARTED.md: docs
 

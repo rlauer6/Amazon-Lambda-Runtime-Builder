@@ -28,10 +28,45 @@ use Role::Tiny;
 
     require Amazon::API::Route53;
 
-    $route53 = Amazon::API::Route53->new( log_level => $self->get_log_level );
+    my $profile = $self->_route53_profile;
+
+    # With a profile, Amazon::Credentials uses that profile or fails. It
+    # never falls back to other credentials, so we can't change the DNS of
+    # the wrong account.
+    $route53 = Amazon::API::Route53->new(
+      log_level => $self->get_log_level,
+      $profile ? ( credentials => _profile_credentials($profile) ) : (),
+    );
 
     return $route53;
   }
+}
+
+########################################################################
+# DNS is often managed in a different account than the Lambda.
+########################################################################
+sub _route53_profile {
+########################################################################
+  my ($self) = @_;
+
+  my $profile = $self->can('get_route53_profile') ? $self->get_route53_profile : undef;
+
+  return $profile // $ENV{ROUTE53_PROFILE};
+}
+
+########################################################################
+sub _profile_credentials {
+########################################################################
+  my ($profile) = @_;
+
+  require Amazon::Credentials;
+
+  my $credentials = eval { return Amazon::Credentials->new( profile => $profile ); };
+
+  die sprintf "ERROR: there are no AWS credentials for the Route 53 profile %s\n", $profile
+    if !$credentials || !$credentials->get_aws_access_key_id;
+
+  return $credentials;
 }
 
 ########################################################################
@@ -79,7 +114,10 @@ sub _route53_find_zone {
     shift @labels;
   }
 
-  die sprintf "ERROR: there is no public Route 53 zone for %s that you can change\n", $name;
+  my $profile = $self->_route53_profile;
+
+  die sprintf "ERROR: there is no public Route 53 zone for %s in this account%s\n", $name,
+    $profile ? " (Route 53 profile: $profile)" : ' - if another account manages it, use --route53-profile';
 }
 
 ########################################################################

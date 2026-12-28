@@ -153,9 +153,16 @@ subtest 'configuration' => sub {
   }
 
   ok( !exists $env{RULE_NAME}, 'not mixed up with the EventBridge rule' );
+  ok( !exists $env{ROUTE53_PROFILE}, 'no DNS profile unless you set one' );
   is_deeply( $builder->_walk_mapping( \%env )->{missing}, [], 'all required fields present' );
   is_deeply( [ $builder->_validate_constraints( \%env ) ], [], 'no warnings' );
   ok( scalar $builder->_validate_constraints( { %env, SES_RECIPIENTS => q{} } ), 'empty recipients warning' );
+
+  unlink "$dir/lambda.env";
+  YAML::Tiny->new( { %{$config}, route53 => { profile => 'dns' } } )->write("$dir/lambda.yml");
+  $builder->_generate_lambda_env;
+  %env = $builder->_read_lambda_env;
+  is( $env{ROUTE53_PROFILE}, 'dns', 'DNS profile' );
 
   unlink "$dir/lambda.yml";
   $builder->cmd_generate_yaml;

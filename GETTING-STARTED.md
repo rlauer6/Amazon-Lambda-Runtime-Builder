@@ -906,7 +906,9 @@ bucket and adds a receipt rule to your active SES rule set. If you don't
 have one, build with `CREATE_RULE_SET=true`. The domain must be verified
 in SES first. If Route 53 manages the domain, a build tells you whether
 its mail goes to SES, and `alr-helper create-mx-record example.com` sends
-it there; otherwise the build shows the MX record to add yourself. That
+it there; otherwise the build shows the MX record to add yourself. If
+another AWS account manages your DNS, set `route53.profile` to a profile
+for that account. That
 record redirects *all* mail for the domain, so use a subdomain if the domain already receives mail somewhere else. Your handler
 should skip the object named `AMAZON_SES_SETUP_NOTIFICATION`, which SES
 writes when the rule is created. Teardown deletes the rule first, then
@@ -1900,6 +1902,7 @@ every type.
 | `trigger.bucket` | `BUCKET_NAME` | — | ✔ | s3-sqs, s3-direct, ses-s3 |
 | `trigger.prefix` | `KEY_PREFIX` | — | | s3-sqs, s3-direct, ses-s3 |
 | `trigger.event` | `S3_EVENT` | `s3:ObjectCreated:*` | | s3-sqs, s3-direct, ses-s3 |
+| `route53.profile` | `ROUTE53_PROFILE` | — | | ses-s3 |
 | `trigger.expire_days` | `EXPIRE_DAYS` | — | | s3-sqs, s3-direct, ses-s3 |
 | `trigger.recipients` | `SES_RECIPIENTS` | — | ✔ | ses-s3 |
 | `trigger.rule_name` | `RECEIPT_RULE_NAME` | `$(FUNCTION_NAME)` | | ses-s3 |

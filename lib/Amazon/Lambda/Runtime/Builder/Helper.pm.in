@@ -595,6 +595,7 @@ sub main {
     output|o=s
     region|r=s
     report-step|R=s
+    route53-profile|dns-profile=s
     tarball|t=s help|h
     timeout|T=i
     wait|w=i
@@ -1072,6 +1073,12 @@ These find the zone for a name themselves. They use only public zones, and
 skip a zone that belongs to a service such as Cloud Map because only that
 service can change it. Add C<zone:>I<id> to use a particular zone, which may
 be a private one.
+
+If another AWS account manages your DNS, use C<--route53-profile> (or
+C<--dns-profile>) with the name of a profile for that account, or set
+C<ROUTE53_PROFILE>. Only these commands use it:
+
+  alr-helper --route53-profile dns-account create-mx-record example.com
 
 A build never runs these. DNS affects more than your Lambda, so changing it
 is up to you.

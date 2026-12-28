@@ -1,3 +1,4 @@
+Amazon::Credentials 2.0.0
 File::ShareDir 1.118
 File::Which 1.27
 JSON::PP 4.16

@@ -1,4 +1,4 @@
-version: 1.9
+version: 1.10
 
 # trigger.type values this version of lambda-mapping.yml understands.
 # generate-yaml/init() validate lambda.yaml's trigger.type against this
@@ -99,6 +99,11 @@ mapping:
     applies_to:
       - s3-sqs
       - s3-direct
+      - ses-s3
+
+  - yaml: route53.profile
+    env: ROUTE53_PROFILE
+    applies_to:
       - ses-s3
 
   - yaml: trigger.expire_days
