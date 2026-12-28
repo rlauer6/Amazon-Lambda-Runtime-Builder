@@ -1,5 +1,23 @@
 Sun Dec 27 17:04:40 2026  Rob Lauer  <rclauer@gmail.com>
 
+	[1.8.0-13]:
+	* GETTING-STARTED.md: docs
+	* share/help.mk: variables and defaults
+	* share/Makefile.mk: NOCACHE, DIST_NAME defaults to HANDLER_CLASS
+	* share/alb.mk: only use a listener rule for our target group
+	* share/eventbridge.mk: typo in RULE_NAME
+
+	[code]:
+	* lib/Amazon/Lambda/Runtime/Builder.pm.in
+	- pod, remove --cache
+	* lib/Amazon/Lambda/Runtime/Builder/Helper.pm.in
+	- pod, remove --input, get-alb-listener-rule
+	(_check_dryrun): new
+
+	[tests]:
+	* t/docs.t, t/makefiles.t: new
+	* t/tarball.t: test without MODULE_NAME
+
 	[1.8.0-12]:
 	* share/Makefile.mk
 	- DIST_TARBALL must be NAME-VERSION.tar.gz

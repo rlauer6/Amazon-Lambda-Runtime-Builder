@@ -13,7 +13,7 @@ Amazon::API::SNS 1.43.90
 Amazon::API::SQS 1.43.90
 Amazon::API::STS 1.43.90
 Amazon::Credentials 2.0.0
-CLI::Simple 0
+CLI::Simple 2.8.0
 CPAN::Meta 2.150010
 Class::Accessor::Fast 0.51
 Data::NestedKey 1.2.1

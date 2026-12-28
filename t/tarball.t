@@ -100,6 +100,10 @@ subtest 'which one' => sub {
   ( $error, $output ) = run_make( 'show', 'DIST_TARBALL=My-App-latest.tar.gz' );
   is( $output, "My-App-latest.tar.gz\n", 'you can still choose one' );
 
+  # MODULE_NAME comes from CPAN::Maker::Bootstrapper
+  ( $error, $output ) = run_make( 'show', 'MODULE_NAME=' );
+  is( $output, "My-App-v1.2.4-TRIAL.tar.gz\n", 'the handler is enough to find it' );
+
   done_testing;
 };
 

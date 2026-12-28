@@ -36,12 +36,12 @@ export AWS_REGION         := $(strip $(REGION))
 export AWS_DEFAULT_REGION := $(AWS_REGION)
 
 AWS_ACCOUNT   ?= $(shell alr-helper get-account)
-NO_CACHE      ?=
+NOCACHE       ?=
 TIMEOUT       ?= 30
 BUILDER_HOME  ?= $(CURDIR)
 CACHE_DIR     := $(BUILDER_HOME)/.cache/$(FUNCTION_NAME)
 NO_ECHO       ?= @
-DIST_NAME     ?= $(subst ::,-,$(MODULE_NAME))
+DIST_NAME     ?= $(subst ::,-,$(or $(MODULE_NAME),$(HANDLER_CLASS)))
 
 # The highest version of NAME-VERSION.tar.gz. Other tarballs may have
 # similar names, such as the NAME-VERSION-archive.tar.gz that `make archive`
@@ -167,7 +167,7 @@ $(CACHE_DIR)/image: \
 	  resolver="--build-arg RESOLVER=\"--resolver $(RESOLVER)\""; \
 	fi; \
 	alr-helper report-step $@ docker-build start; \
-	docker build $(NO_CACHE) \
+	docker build $(NOCACHE) \
 	  --build-arg DIST_TARBALL=$$(basename $(DIST_TARBALL)) \
 	  --build-arg CACHE_BUST="$(CACHE_BUST)" \
 	  --build-arg HANDLER_CLASS=$(HANDLER_CLASS) \

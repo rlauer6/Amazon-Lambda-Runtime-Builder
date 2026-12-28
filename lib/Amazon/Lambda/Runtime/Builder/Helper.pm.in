@@ -30,6 +30,7 @@ with 'Amazon::Lambda::Runtime::Builder::Role::STS';
 
 use Readonly;
 Readonly::Scalar our $DEFAULT_REGION => 'us-east-1';
+Readonly::Array our @DRYRUN_COMMANDS => qw(create-queue create-topic publish subscribe);
 
 __PACKAGE__->use_log4perl( level => 'info' );
 
@@ -471,6 +472,22 @@ sub init {
 }
 
 ########################################################################
+# Only a few commands can stop short of making a change. The others would
+# just make it.
+########################################################################
+sub _check_dryrun {
+########################################################################
+  my ($self) = @_;
+
+  my $command = $self->command // q{};
+
+  die sprintf "ERROR: %s does not support --dryrun, only: %s\n", $command, join q{, }, @DRYRUN_COMMANDS
+    if $self->get_dryrun && none { $command eq $_ } @DRYRUN_COMMANDS;
+
+  return;
+}
+
+########################################################################
 sub main {
 ########################################################################
   my %commands = (
@@ -530,7 +547,7 @@ sub main {
     'get-active-rule-set'              => \&cmd_ses_get_active_rule_set,
     'get-alb-target-group'             => \&cmd_elbv2_get_alb_target_group,
     'get-account'                      => \&cmd_sts_get_account,
-    'get-alb-listener-rule'            => \&cmd_elbv2_get_alb_target_group,
+    'get-alb-listener-rule'            => \&cmd_elbv2_get_alb_listener_rule,
     'get-bucket-notification'          => \&cmd_s3_get_bucket_notification_configuration,
     'get-bucket-policy'                => \&cmd_s3_get_bucket_policy,
     'get-dns-record'                   => \&cmd_route53_get_dns_record,
@@ -591,7 +608,6 @@ sub main {
 
   my @option_specs = qw(
     dryrun|d
-    input|i=s
     localstack|L
     config-file|c=s
     log-level|l=s
@@ -614,7 +630,11 @@ sub main {
     default_options => { wait => 60 },
   );
 
-  my $exit_code = eval { return $cli->run; };
+  my $exit_code = eval {
+    $cli->_check_dryrun;
+
+    return $cli->run;
+  };
 
   # A command that dies must report its step like one that fails
   if ( my $err = $EVAL_ERROR ) {
@@ -813,9 +833,8 @@ so one login covers every repository in that account and region.
 
 [write] Create a listener rule that routes a path to a target group. The
 C<path:> value is treated as a regular expression (populating the rule
-condition's C<RegexValues>).
-
-[write] Add a listener rule that routes a path to a target group.
+condition's C<RegexValues>). Use C<host:> to match a host name too, and
+C<priority:> to set the rule's priority.
 
 =item B<create-alb-target-group> I<name>
 
@@ -841,9 +860,10 @@ condition's C<RegexValues>).
 
 [read] List load balancers.
 
-=item B<get-alb-listener-rule> I<listener-arn> I<path>
+=item B<get-alb-listener-rule> I<listener-arn> [C<path:>I<regex>] [C<host:>I<name>]
 
-[read] Find the listener rule matching a path.
+[read] Find the listener rule for a path, a host name or both. Prints nothing
+if there is none.
 
 =item B<get-alb-target-group> I<name>
 
@@ -853,6 +873,8 @@ condition's C<RegexValues>).
 
 [write] Modify an existing listener rule in place (by rule ARN) - update its
 path (regex) condition and/or forward target without recreating the rule.
+
+=item B<register-alb-target> I<target-group-arn> I<function-name>
 
 [write] Register a Lambda into a target group.
 
@@ -877,6 +899,10 @@ path (regex) condition and/or forward target without recreating the rule.
 =item B<enable-rule> I<rule-name>
 
 [write] Enable a previously disabled rule.
+
+=item B<list-targets-by-rule> I<rule-name>
+
+[read] List what a rule invokes.
 
 =item B<put-lambda-target> I<function-name> I<rule-name> [I<id>]
 
@@ -1068,6 +1094,11 @@ configure prerequisites), to stdout or to C<--output>.
 
 [local] Print a single value from the tarball's C<META.json>.
 
+=item B<report-step> I<make-target> I<step> I<status> [I<key=value> ...]
+
+[local] Report the progress of a step. The makefiles use this for the
+progress that C<alr-builder> shows.
+
 =back
 
 =head3 Route 53 Functions
@@ -1130,6 +1161,10 @@ Prints nothing if there is none.
 =item B<create-bucket> I<bucket-name>
 
 [write] Create an S3 bucket.
+
+=item B<delete-bucket> I<bucket-name>
+
+[write] Delete a bucket. S3 refuses if there are still files in it.
 
 =item B<delete-lifecycle-rule> I<bucket-name> I<rule-id>
 
@@ -1322,11 +1357,9 @@ I<Not all options apply to all commands.>
 
 =item B<--dryrun>, B<-d>
 
-Show the API call that would be made without executing it.
-
-=item B<--input>, B<-i> I<file>
-
-Read request input (e.g. a JSON body) from a file.
+Stop before making the change. Only C<create-queue>, C<create-topic>,
+C<publish> and C<subscribe> support this; any other command refuses to run.
+Add C<--log-level debug> to see the request.
 
 =item B<--localstack>, B<-L>
 
@@ -1342,7 +1375,17 @@ Log verbosity: C<trace>, C<debug>, C<info> (default), C<warn>, C<error>, C<fatal
 
 =item B<--output>, B<-o> I<file>
 
-Write output to I<file> instead of stdout.
+Write output to I<file> instead of stdout, for C<create-cpanfile>.
+
+=item B<--report-step>, B<-R> I<make-target>
+
+Also report the result as a step of a C<make> target. The makefiles use
+this for the progress that C<alr-builder> shows.
+
+=item B<--route53-profile>, B<--dns-profile> I<profile>
+
+AWS named profile for the account that manages your DNS. Used only by the
+Route 53 commands. The default is C<ROUTE53_PROFILE>.
 
 =item B<--region>, B<-r> I<region>
 

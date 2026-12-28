@@ -149,7 +149,7 @@ output lands. ALRB creates each of these for you and you rarely touch
 them directly, but when something misbehaves it is usually one of
 them, so knowing them by name is worth the paragraph.
 
-Normally you'll kick off a build with `alr-builder build-lambba`, but
+Normally you'll kick off a build with `alr-builder build-lambda`, but
 under the hood all of that provisioning is driven by `make`. Each step
 — build the image, push it to ECR, create the role, attach policies,
 create the function, wire the trigger — is an ordinary target, and
@@ -388,7 +388,7 @@ produce one. The contract is simple: build a distribution whose
 primary module is your handler class (so
 `HelloLambda::Lambda::Handler` installs as
 `lib/HelloLambda/Lambda/Handler.pm`), and leave the resulting
-`*.tar.gz` in the project directory. ALRB picks up the newest tarball
+`*.tar.gz` in the project directory. ALRB picks up the highest-versioned tarball
 whose name matches the distribution and reads its `META.json` to learn
 the distribution name and the prerequisites to install into the image.
 
@@ -1820,7 +1820,22 @@ message, not an error.)
 
 ## 14. Reference
 
-### 14.1 Make targets
+### 14.1 Commands and make targets
+
+**`alr-builder`** (`alr-builder help` shows the options)
+
+| Command | Does |
+|---|---|
+| `install` | Create a project for a trigger type |
+| `check` | Check your tools and AWS permissions |
+| `check-env-file` | Check the configuration for missing values |
+| `generate-yaml` | Create `lambda.yml` from an existing `lambda.env` |
+| `build-lambda` | Build and deploy, with progress and a log |
+| `show-deployment` | Show what is deployed and what a teardown would leave |
+| `teardown-lambda` | Remove the deployment and show what remains |
+
+**`alr-helper`** runs one step or looks at one resource, such as a queue, a
+bucket policy or a DNS record. `alr-helper help` lists its commands.
 
 **Primary**
 
@@ -1833,7 +1848,7 @@ message, not an error.)
 | `lambda-configuration` | Apply memory/timeout (and ensure the log group) from config |
 | `update-lambda-configuration` | Force re-apply of memory/timeout |
 | `update-policies` | Re-attach all IAM policies (managed + inline) |
-| `update-managed-policies` | Re-attach managed policies (file or profile) |
+| `update-managed-policies` | Re-attach managed policies |
 | `update-inline-policies` | Re-apply the inline `custom-policies.json` |
 | `invoke` | Invoke the function with `$(PAYLOAD)` and print the response |
 | `clean` | Remove local sentinels and Docker artifacts (no AWS changes) |
@@ -1890,7 +1905,10 @@ every type.
 | `lambda.vpc.subnet_ids` | `VPC_SUBNET_IDS` | — | with VPC | all |
 | `lambda.vpc.security_group_ids` | `VPC_SECURITY_GROUP_IDS` | — | with VPC | all |
 | `role.name` | `ROLE_NAME` | `$(FUNCTION_NAME)-role` ‡ | | all |
-| `role.profile` | `ROLE_PROFILE` | — | | all |
+| `role.profile` | `ROLE_PROFILE` | — | | not used at present |
+| `region` | `REGION` | `us-east-1` | | all |
+| `policies.managed_file` | `POLICIES_FILE` | `policies` | | all |
+| `policies.custom_file` | `CUSTOM_POLICIES_FILE` | `custom-policies.json` | | all |
 | `trigger.type` | `TRIGGER_TYPE` | — | ✔ | all |
 | `platform_image` | `PLATFORM_IMAGE` | — | | all |
 | `overlay` | `OVERLAY` | — | | all |
@@ -1915,7 +1933,7 @@ every type.
 | `trigger.topic_name` | `TOPIC_NAME` | — | ✔ | sns |
 | `trigger.listener_arn` | `LISTENER_ARN` | — | ✔ | alb |
 | `trigger.path` | `ALB_PATH` | `/build` | | alb |
-| `trigger.priority` | `RULE_PRIORITY` | `10` | | alb |
+| `trigger.priority` | `RULE_PRIORITY` | `999` | | alb |
 
 † `concurrency` is currently applied only by the `sqs` and `s3-sqs` pipelines (§12.5).
 
@@ -1935,8 +1953,8 @@ the `lambda.yaml` schema.
 | `REGION` | `us-east-1` | AWS region |
 | `AWS_ACCOUNT` | (from STS) | Account ID; auto-resolved via `alr-helper get-account` |
 | `BUILDER_HOME` | `.` | Directory searched for the distribution tarball |
-| `DIST_NAME` | *(dir name)* | Distribution name used to match the tarball |
-| `DIST_TARBALL` | *(newest match)* | The `$(DIST_NAME)-*.tar.gz` to build |
+| `DIST_NAME` | *(from `HANDLER_CLASS`)* | Distribution name used to match the tarball |
+| `DIST_TARBALL` | *(highest version)* | The `$(DIST_NAME)-VERSION.tar.gz` to build |
 | `PAYLOAD` | `payload-<trigger>.json` | Sample event for `make invoke`; resolves per `TRIGGER_TYPE` (local → framework → generic `payload.json`) |
 | `RESOLVER` | *(public CPAN)* | `cpm` DarkPAN resolver spec (§10.2) |
 | `BUILDER_IMAGE` | `debian:trixie-slim` | Optional build-stage base image for custom native dependencies; match the runtime Perl ABI and architecture |

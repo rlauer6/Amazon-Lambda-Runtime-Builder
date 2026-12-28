@@ -145,7 +145,7 @@ $(CACHE_DIR)/alb-listener-rule: \
 	    rule="$$(alr-helper --report-step $@ get-alb-listener-rule \
 	        $(LISTENER_ARN) \
 	        $(ALB_CONDITIONS) 2>/dev/null)"; \
-	    if [[ -z "$$rule" || "$$rule" = "None" ]]; then \
+	    if [[ "$$rule" != *"$$tg_arn"* ]]; then \
 	        rule="$$(alr-helper --report-step $@ create-alb-listener-rule \
 	            $(LISTENER_ARN) \
 	            $$tg_arn \

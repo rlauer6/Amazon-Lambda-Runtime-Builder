@@ -8,7 +8,7 @@
 ########################################################################
 
 SCHEDULE_EXPRESSION ?= rate(1 day)
-RULE_NAME           ?= $(FUNCTON_NAME)-rule
+RULE_NAME           ?= $(FUNCTION_NAME)-rule
 RULE_STATE          ?= ENABLED
 
 $(CACHE_DIR)/lambda-eventbridge-rule: | $(CACHE_DIR) ## create EventBridge schedule rule 

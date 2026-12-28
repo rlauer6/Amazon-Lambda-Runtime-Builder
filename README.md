@@ -3,6 +3,8 @@
 * [NAME](#name)
 * [SYNOPSIS](#synopsis)
 * [DESCRIPTION](#description)
+  * [Commands](#commands)
+  * [Other tools](#other-tools)
 * [COMMANDS](#commands)
   * [install](#install)
     * [Extra permissions](#extra-permissions)
@@ -11,6 +13,7 @@
   * [check](#check)
   * [check-env-file](#check-env-file)
   * [generate-yaml](#generate-yaml)
+  * [show-deployment](#show-deployment)
 * [OPTIONS](#options)
 * [CONFIGURATION](#configuration)
   * [Trigger types](#trigger-types)
@@ -31,6 +34,7 @@
   * [Build](#build)
   * [Function configuration and logging](#function-configuration-and-logging)
   * [Policies](#policies)
+  * [Triggers](#triggers)
   * [Function URL / streaming](#function-url--streaming)
 * [MAKEFILE TARGETS](#makefile-targets)
   * [Primary Targets](#primary-targets)
@@ -90,9 +94,10 @@ Seven trigger types are supported - `sqs`, `s3-sqs`, `s3-direct`,
 `TRIGGER_TYPE` value and provisioned by a single command,
 `alr-builder build`. See ["CONFIGURATION"](#configuration) and ["WORKFLOW"](#workflow).
 
-The `alr-builder` CLI provides six commands (any command may be
-abbreviated to a unique prefix - e.g. `build` for `build-lambda`,
-`teardown` for `teardown-lambda`):
+## Commands
+
+You can abbreviate a command to a unique prefix, such as `build` for
+`build-lambda`. See ["COMMANDS"](#commands) for details.
 
 - **install** - copies the project scaffold (handler template,
 managed-policy list, and the `make` integration files) into a target
@@ -114,11 +119,16 @@ missing required values, customized values, and values using defaults.
 - **generate-yaml** - migrates an existing, hand-written `lambda.env`
 to a minimal `lambda.yml`, the starting point for the generate-on-demand
 workflow described in ["CONFIGURATION"](#configuration).
+- **show-deployment** - shows what is deployed, and what would remain
+after a teardown.
 
-A second, internal CLI - `alr-helper` - wraps the AWS API calls the
+## Other tools
+
+A second CLI - `alr-helper` - wraps the AWS API calls the
 Makefiles invoke (ECR, IAM, Lambda, SQS, SNS, S3, EventBridge, ELBv2,
-CloudWatch Logs, STS). You do not normally call it directly; the
-Makefiles do.
+CloudWatch Logs, STS, SES, Route 53). The makefiles use it, and you can use
+it to look at one resource, or for something that a build leaves up to you,
+such as DNS records. See [Amazon::Lambda::Runtime::Builder::Helper](https://metacpan.org/pod/Amazon%3A%3ALambda%3A%3ARuntime%3A%3ABuilder%3A%3AHelper).
 
 Use `alr-builder build` and `alr-builder teardown` for the full
 build/deploy and teardown lifecycle; they run the `make` pipeline and add
@@ -320,6 +330,18 @@ containing only values that differ from their defaults (plus any field
 with no default) - fields matching their default are omitted, since
 `Makefile.mk` applies the same defaults via `lambda-mapping.yml`.
 
+## show-deployment
+
+    alr-builder [--json] show-deployment
+
+Shows the deployed function, its trigger and its log group, and the
+resources that would remain after a teardown (see ["Resources that
+remain"](#resources-that-remain)). Run it from the project directory after a build, because most of
+what it shows was saved by the build.
+
+Supports the `sqs`, `s3-sqs`, `s3-direct` and `ses-s3` triggers. With
+`--json` it prints only the deployment.
+
 # OPTIONS
 
 - `--color|--no-color`
@@ -328,7 +350,23 @@ with no default) - fields matching their default are omitted, since
 
 - `--install-dir|-i` DIR
 
-    Target directory for `install`. Defaults to the current working directory.
+    Directory to create the project in. Default: a directory named for the
+    project in the current directory. Used by `install`.
+
+- `--bucket-name|-b` NAME
+- `--queue-name|-q` NAME
+- `--topic-name|-t` NAME
+
+    The bucket, queue or topic in the `lambda.yml` that `install` creates.
+
+- `--create-bucket`
+
+    Create the bucket if it doesn't exist. Used by `build-lambda`, for triggers
+    that have a bucket. Otherwise the build stops if there is no bucket.
+
+- `--json`
+
+    Print JSON. Used by `show-deployment`.
 
 - `--config-file|-c` FILE
 
@@ -344,8 +382,8 @@ with no default) - fields matching their default are omitted, since
 
 - `--profile|-p` NAME
 
-    AWS named profile to use for this invocation. Sets `AWS_PROFILE` for the
-    credential lookups performed by `check`.
+    AWS named profile to use for this command. Sets `AWS_PROFILE`, unless
+    `lambda.env` sets it.
 
 - `--force|-f`
 
@@ -598,7 +636,7 @@ Fields common to every trigger type:
       concurrency: ...     # reserved concurrency (CONCURRENCY)
     role:
       name: ...            # IAM role name (ROLE_NAME)
-      profile: ...         # named policy profile (ROLE_PROFILE)
+      profile: ...         # not used at present (ROLE_PROFILE)
     log_retention: ...     # CloudWatch retention in days (LOG_RETENTION)
     platform_image: ...    # optional platform layer image (PLATFORM_IMAGE)
     route53:
@@ -673,8 +711,7 @@ On a shared load balancer, prefer adding a host condition to scope the rule
 to your own hostname rather than relying on priority ordering alone.
 
 Every field except the ones marked **required** may be omitted, in which
-case `lambda-mapping.yml`'s default applies. See ["MAKEFILE TARGETS"](#makefile-targets) for
-how `role.profile` is applied.
+case `lambda-mapping.yml`'s default applies.
 
 ## config.mk
 
@@ -955,7 +992,7 @@ types.
 
 - `REPO_NAME`
 
-    ECR repository and local image name. Default: `perl-lambda`.
+    ECR repository and local image name. Default: `$(FUNCTION_NAME)`.
 
 - `FUNCTION_NAME`
 
@@ -963,7 +1000,7 @@ types.
 
 - `ROLE_NAME`
 
-    IAM execution role name. Default: `lambda-role`.
+    IAM execution role name. Default: `$(FUNCTION_NAME)-role`.
 
 - `AWS_PROFILE`
 
@@ -987,8 +1024,9 @@ types.
 
 - `DIST_NAME`
 
-    Distribution name used to match the tarball. Default: the basename of the
-    current directory.
+    Distribution name used to match the tarball. Default: `HANDLER_CLASS` as a
+    distribution name, such as `MyApp-Lambda-Handler`, or `MODULE_NAME` if
+    that is set.
 
 - `DIST_TARBALL`
 
@@ -999,7 +1037,8 @@ types.
 
 - `PAYLOAD`
 
-    Payload file for `make invoke`. Default: `payload-sns.json`.
+    Payload file for `make invoke`. Default: `payload-$(TRIGGER_TYPE).json` in
+    your project, or a sample that comes with the builder.
 
 ## Build
 
@@ -1013,6 +1052,11 @@ types.
 
     Platform layer image the handler image is built `FROM`. Default: the
     Dockerfile's own default, `perl-lambda-base:latest`.
+
+- `PLATFORM_REPO`
+
+    ECR repository for the image that `make platform` builds. Default:
+    `$(PLATFORM_IMAGE)`.
 
 - `OVERLAY`
 
@@ -1076,8 +1120,36 @@ types.
 
 - `ROLE_PROFILE`
 
-    Named profile in `profiles.yml` whose managed policies are attached
-    instead of those in `POLICIES_FILE`.
+    Not used at present. List the policies for the role in `POLICIES_FILE`.
+
+## Triggers
+
+These are not in `lambda.yml`. Set them on the command line, for example
+`alr-builder build CREATE_BUCKET=true`.
+
+- `ALB_HOST`
+
+    For `alb`, also match this host name. Default: any host.
+
+- `CREATE_BUCKET`
+
+    Set to `true` to create the bucket if it doesn't exist. The same as
+    `--create-bucket`. Default: `false`.
+
+- `CREATE_RULE_SET`
+
+    For `ses-s3`, set to `true` to create a receipt rule set if none is
+    active. Default: `false`.
+
+- `RULE_SET_NAME`
+
+    Name of the receipt rule set that `CREATE_RULE_SET` creates. Default:
+    `inbound-mail`.
+
+- `RULE_STATE`
+
+    For `eventbridge`, the state of the rule: `ENABLED` or `DISABLED`.
+    Default: `ENABLED`.
 
 ## Function URL / streaming
 
@@ -1129,6 +1201,7 @@ Function URL request. `alr-builder install --streaming` creates one.
 
     Re-attach all IAM policies - managed and inline. See
     `update-managed-policies` and `update-inline-policies` for the halves.
+    `lambda-policies` attaches them only if that hasn't been done.
 
 - `clean`
 

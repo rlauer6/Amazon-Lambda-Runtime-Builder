@@ -211,7 +211,7 @@ sub _render_mx_records {
 ########################################################################
   my ( $self, @recipients ) = @_;
 
-  my $region = $self->get_region;
+  my $region  = $self->get_region;
   my $server  = $self->_ses_mail_server($region);
   my $profile = $self->_route53_profile;
 
@@ -232,7 +232,7 @@ sub _render_mx_records {
         $domain;
     }
     else {
-      printf "  %s was not checked: %s\n", $domain, @details;
+      printf "  %s was not checked: %s\n",                     $domain, @details;
       printf "  If you haven't already, add: %s  MX  10 %s\n", $domain, $server;
     }
   }
@@ -1062,7 +1062,6 @@ sub main {
   my @option_specs = qw(
     help|h
     bucket-name|b=s
-    cache!
     color!
     config-file|c=s
     create-bucket
@@ -1084,6 +1083,7 @@ sub main {
     extra_options   => [qw(dist_dir manifest lambda_env lambda_yaml)],
     abbreviations   => $TRUE,
     default_options => { color => $TRUE },
+    help_sections   => [qw(SYNOPSIS COMMANDS OPTIONS)],
   );
 
   return $cli->run() // $SUCCESS;
@@ -1139,9 +1139,10 @@ C<ses-s3>, C<eventbridge>, C<sns>, and C<alb> - selected with a single
 C<TRIGGER_TYPE> value and provisioned by a single command,
 C<alr-builder build>. See L</CONFIGURATION> and L</WORKFLOW>.
 
-The C<alr-builder> CLI provides six commands (any command may be
-abbreviated to a unique prefix - e.g. C<build> for C<build-lambda>,
-C<teardown> for C<teardown-lambda>):
+=head2 Commands
+
+You can abbreviate a command to a unique prefix, such as C<build> for
+C<build-lambda>. See L</COMMANDS> for details.
 
 =over 4
 
@@ -1171,12 +1172,18 @@ missing required values, customized values, and values using defaults.
 to a minimal C<lambda.yml>, the starting point for the generate-on-demand
 workflow described in L</CONFIGURATION>.
 
+=item * B<show-deployment> - shows what is deployed, and what would remain
+after a teardown.
+
 =back
 
-A second, internal CLI - C<alr-helper> - wraps the AWS API calls the
+=head2 Other tools
+
+A second CLI - C<alr-helper> - wraps the AWS API calls the
 Makefiles invoke (ECR, IAM, Lambda, SQS, SNS, S3, EventBridge, ELBv2,
-CloudWatch Logs, STS). You do not normally call it directly; the
-Makefiles do.
+CloudWatch Logs, STS, SES, Route 53). The makefiles use it, and you can use
+it to look at one resource, or for something that a build leaves up to you,
+such as DNS records. See L<Amazon::Lambda::Runtime::Builder::Helper>.
 
 Use C<alr-builder build> and C<alr-builder teardown> for the full
 build/deploy and teardown lifecycle; they run the C<make> pipeline and add
@@ -1390,6 +1397,18 @@ containing only values that differ from their defaults (plus any field
 with no default) - fields matching their default are omitted, since
 C<Makefile.mk> applies the same defaults via C<lambda-mapping.yml>.
 
+=head2 show-deployment
+
+  alr-builder [--json] show-deployment
+
+Shows the deployed function, its trigger and its log group, and the
+resources that would remain after a teardown (see L</Resources that
+remain>). Run it from the project directory after a build, because most of
+what it shows was saved by the build.
+
+Supports the C<sqs>, C<s3-sqs>, C<s3-direct> and C<ses-s3> triggers. With
+C<--json> it prints only the deployment.
+
 =head1 OPTIONS
 
 =over 4
@@ -1400,7 +1419,25 @@ Turns color status messages printed during a build or teardown on or off.
 
 =item C<--install-dir|-i> DIR
 
-Target directory for C<install>. Defaults to the current working directory.
+Directory to create the project in. Default: a directory named for the
+project in the current directory. Used by C<install>.
+
+=item C<--bucket-name|-b> NAME
+
+=item C<--queue-name|-q> NAME
+
+=item C<--topic-name|-t> NAME
+
+The bucket, queue or topic in the C<lambda.yml> that C<install> creates.
+
+=item C<--create-bucket>
+
+Create the bucket if it doesn't exist. Used by C<build-lambda>, for triggers
+that have a bucket. Otherwise the build stops if there is no bucket.
+
+=item C<--json>
+
+Print JSON. Used by C<show-deployment>.
 
 =item C<--config-file|-c> FILE
 
@@ -1416,8 +1453,8 @@ goes for the C<ses-s3> trigger. See L</Receiving mail>.
 
 =item C<--profile|-p> NAME
 
-AWS named profile to use for this invocation. Sets C<AWS_PROFILE> for the
-credential lookups performed by C<check>.
+AWS named profile to use for this command. Sets C<AWS_PROFILE>, unless
+C<lambda.env> sets it.
 
 =item C<--force|-f>
 
@@ -1687,7 +1724,7 @@ Fields common to every trigger type:
     concurrency: ...     # reserved concurrency (CONCURRENCY)
   role:
     name: ...            # IAM role name (ROLE_NAME)
-    profile: ...         # named policy profile (ROLE_PROFILE)
+    profile: ...         # not used at present (ROLE_PROFILE)
   log_retention: ...     # CloudWatch retention in days (LOG_RETENTION)
   platform_image: ...    # optional platform layer image (PLATFORM_IMAGE)
   route53:
@@ -1762,8 +1799,7 @@ On a shared load balancer, prefer adding a host condition to scope the rule
 to your own hostname rather than relying on priority ordering alone.
 
 Every field except the ones marked B<required> may be omitted, in which
-case C<lambda-mapping.yml>'s default applies. See L</MAKEFILE TARGETS> for
-how C<role.profile> is applied.
+case C<lambda-mapping.yml>'s default applies.
 
 =head2 config.mk
 
@@ -2092,7 +2128,7 @@ C<alb>. Required for C<lambda-pipeline>/C<lambda-teardown>.
 
 =item C<REPO_NAME>
 
-ECR repository and local image name. Default: C<perl-lambda>.
+ECR repository and local image name. Default: C<$(FUNCTION_NAME)>.
 
 =item C<FUNCTION_NAME>
 
@@ -2100,7 +2136,7 @@ Lambda function name. Default: C<lambda-handler>.
 
 =item C<ROLE_NAME>
 
-IAM execution role name. Default: C<lambda-role>.
+IAM execution role name. Default: C<$(FUNCTION_NAME)-role>.
 
 =item C<AWS_PROFILE>
 
@@ -2124,8 +2160,9 @@ directory.
 
 =item C<DIST_NAME>
 
-Distribution name used to match the tarball. Default: the basename of the
-current directory.
+Distribution name used to match the tarball. Default: C<HANDLER_CLASS> as a
+distribution name, such as C<MyApp-Lambda-Handler>, or C<MODULE_NAME> if
+that is set.
 
 =item C<DIST_TARBALL>
 
@@ -2136,7 +2173,8 @@ ignored.
 
 =item C<PAYLOAD>
 
-Payload file for C<make invoke>. Default: C<payload-sns.json>.
+Payload file for C<make invoke>. Default: C<payload-$(TRIGGER_TYPE).json> in
+your project, or a sample that comes with the builder.
 
 =back
 
@@ -2154,6 +2192,11 @@ CPAN).
 
 Platform layer image the handler image is built C<FROM>. Default: the
 Dockerfile's own default, C<perl-lambda-base:latest>.
+
+=item C<PLATFORM_REPO>
+
+ECR repository for the image that C<make platform> builds. Default:
+C<$(PLATFORM_IMAGE)>.
 
 =item C<OVERLAY>
 
@@ -2225,8 +2268,40 @@ Inline role-policy document. Default: C<custom-policies.json>.
 
 =item C<ROLE_PROFILE>
 
-Named profile in C<profiles.yml> whose managed policies are attached
-instead of those in C<POLICIES_FILE>.
+Not used at present. List the policies for the role in C<POLICIES_FILE>.
+
+=back
+
+=head2 Triggers
+
+These are not in C<lambda.yml>. Set them on the command line, for example
+C<alr-builder build CREATE_BUCKET=true>.
+
+=over 4
+
+=item C<ALB_HOST>
+
+For C<alb>, also match this host name. Default: any host.
+
+=item C<CREATE_BUCKET>
+
+Set to C<true> to create the bucket if it doesn't exist. The same as
+C<--create-bucket>. Default: C<false>.
+
+=item C<CREATE_RULE_SET>
+
+For C<ses-s3>, set to C<true> to create a receipt rule set if none is
+active. Default: C<false>.
+
+=item C<RULE_SET_NAME>
+
+Name of the receipt rule set that C<CREATE_RULE_SET> creates. Default:
+C<inbound-mail>.
+
+=item C<RULE_STATE>
+
+For C<eventbridge>, the state of the rule: C<ENABLED> or C<DISABLED>.
+Default: C<ENABLED>.
 
 =back
 
@@ -2286,6 +2361,7 @@ retention policy exist.
 
 Re-attach all IAM policies - managed and inline. See
 C<update-managed-policies> and C<update-inline-policies> for the halves.
+C<lambda-policies> attaches them only if that hasn't been done.
 
 =item C<clean>
 
