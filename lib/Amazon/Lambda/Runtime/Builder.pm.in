@@ -235,6 +235,12 @@ sub _render_mx_records {
     printf "  %s  MX  10 inbound-smtp.%s.amazonaws.com\n", $domain, $ENV{REGION} // 'us-east-1';
   }
 
+  print "\nIf Route 53 manages the domain\n";
+
+  foreach my $domain ( $self->_recipient_domains(@recipients) ) {
+    printf "  alr-helper --region %s create-mx-record %s\n", $ENV{REGION} // 'us-east-1', $domain;
+  }
+
   return;
 }
 
@@ -1518,9 +1524,19 @@ To create one and make it active:
   CREATE_RULE_SET=true alr-builder build
 
 The builder does not change your DNS or look at it. When a build is done it
-always shows the MX record to add, even if you have added it. B<An MX record redirects all mail for the domain>, so
-don't add it to a domain that already receives mail somewhere else. Use a
-subdomain instead.
+always shows the MX record to add, even if you have added it. B<An MX record
+redirects all mail for the domain>, so don't add it to a domain that already
+receives mail somewhere else. Use a subdomain instead.
+
+If Route 53 manages the domain, this adds the record, unless the domain
+already receives mail somewhere else:
+
+  alr-helper create-mx-record example.com
+
+Mail that you send on is less likely to be treated as spam if the domain
+also has DKIM, which you turn on in SES, and a DMARC record:
+
+  alr-helper create-dns-record _dmarc.example.com TXT 'v=DMARC1; p=none'
 
 SES writes a message named C<AMAZON_SES_SETUP_NOTIFICATION> to the bucket
 when the rule is created. It invokes your Lambda, which proves that
@@ -2362,6 +2378,9 @@ C<ses:SetActiveReceiptRuleSet>.
 =item * B<Deleting old files> (C<expire_days>): C<check> verifies
 C<s3:GetLifecycleConfiguration> and C<s3:PutLifecycleConfiguration> for
 projects that use it.
+
+=item * B<DNS commands>: C<route53:ListHostedZonesByName>,
+C<route53:ListResourceRecordSets> and C<route53:ChangeResourceRecordSets>.
 
 =item * B<Inline custom policies> (C<custom-policies.json>):
 C<iam:PutRolePolicy> and C<iam:GetRolePolicy>.

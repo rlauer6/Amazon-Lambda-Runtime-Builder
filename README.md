@@ -440,9 +440,19 @@ To create one and make it active:
     CREATE_RULE_SET=true alr-builder build
 
 The builder does not change your DNS or look at it. When a build is done it
-always shows the MX record to add, even if you have added it. **An MX record redirects all mail for the domain**, so
-don't add it to a domain that already receives mail somewhere else. Use a
-subdomain instead.
+always shows the MX record to add, even if you have added it. **An MX record
+redirects all mail for the domain**, so don't add it to a domain that already
+receives mail somewhere else. Use a subdomain instead.
+
+If Route 53 manages the domain, this adds the record, unless the domain
+already receives mail somewhere else:
+
+    alr-helper create-mx-record example.com
+
+Mail that you send on is less likely to be treated as spam if the domain
+also has DKIM, which you turn on in SES, and a DMARC record:
+
+    alr-helper create-dns-record _dmarc.example.com TXT 'v=DMARC1; p=none'
 
 SES writes a message named `AMAZON_SES_SETUP_NOTIFICATION` to the bucket
 when the rule is created. It invokes your Lambda, which proves that
@@ -1201,6 +1211,8 @@ bucket policy permissions for projects that use this trigger. With
 - **Deleting old files** (`expire_days`): `check` verifies
 `s3:GetLifecycleConfiguration` and `s3:PutLifecycleConfiguration` for
 projects that use it.
+- **DNS commands**: `route53:ListHostedZonesByName`,
+`route53:ListResourceRecordSets` and `route53:ChangeResourceRecordSets`.
 - **Inline custom policies** (`custom-policies.json`):
 `iam:PutRolePolicy` and `iam:GetRolePolicy`.
 - **Teardown**: `iam:DetachRolePolicy`, `iam:ListRolePolicies`,

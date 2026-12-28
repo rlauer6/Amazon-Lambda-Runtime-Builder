@@ -7,6 +7,7 @@ Amazon::API::ELBv2 1.43.90
 Amazon::API::EventBridge 1.43.90
 Amazon::API::IAM 1.43.90
 Amazon::API::Lambda 1.43.90
+Amazon::API::Route53 1.43.103
 Amazon::API::SES 1.43.103
 Amazon::API::SNS 1.43.90
 Amazon::API::SQS 1.43.90

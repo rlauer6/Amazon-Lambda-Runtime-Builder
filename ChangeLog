@@ -1,5 +1,19 @@
 Sun Dec 27 17:04:40 2026  Rob Lauer  <rclauer@gmail.com>
 
+	[1.8.0-5]:
+
+	[code]:
+	* requires, cpanfile, deps.mk: +Amazon::API::Route53
+	* lib/Amazon/Lambda/Runtime/Builder/Role/Route53.pm.in: new
+	* lib/Amazon/Lambda/Runtime/Builder/Helper.pm.in: DNS commands, pod
+	* lib/Amazon/Lambda/Runtime/Builder.pm.in
+	- pod
+	(_render_mx_records): show the command
+	* GETTING-STARTED.md: docs
+
+	[tests]:
+	* t/route53.t: new
+
 	[1.8.0-4]:
 	* share/lifecycle.mk: new
 	* share/Makefile.mk, share/s3.mk, share/sqs.mk, share/ses.mk, share/help.mk

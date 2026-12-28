@@ -1,0 +1,306 @@
+package Amazon::Lambda::Runtime::Builder::Role::Route53;
+
+use strict;
+use warnings;
+
+use CLI::Simple::Constants qw(:booleans);
+use CLI::Simple::Utils qw(slurp_json);
+use English qw(-no_match_vars);
+
+use Readonly;
+Readonly::Scalar our $DEFAULT_TTL        => 300;
+Readonly::Scalar our $MAX_TXT_STRING     => 255;
+Readonly::Scalar our $MAX_LISTED_RECORDS => 100;
+
+use Role::Tiny;
+
+{
+  my $route53;
+
+########################################################################
+  sub _route53 {
+########################################################################
+    my ($self) = @_;
+
+    return $route53
+      if $route53;
+
+    require Amazon::API::Route53;
+
+    $route53 = Amazon::API::Route53->new( log_level => $self->get_log_level );
+
+    return $route53;
+  }
+}
+
+########################################################################
+# example.com, Example.com. and what Route 53 returns are the same name.
+# It returns unusual characters, such as the * in a wildcard, as \052.
+########################################################################
+sub _dns_name {
+########################################################################
+  my ($name) = @_;
+
+  $name =~ s/\\(\d{3})/chr oct $1/xsmge;
+  $name =~ s/[.]\z//xsm;
+
+  return lc $name;
+}
+
+########################################################################
+# The public zone for a name, which may be a zone for one of its parents.
+#
+# There can be several zones with the same name. The public internet does
+# not see private zones, and a zone that belongs to a service, such as
+# Cloud Map, can only be changed by that service.
+########################################################################
+sub _route53_find_zone {
+########################################################################
+  my ( $self, $name ) = @_;
+
+  my @labels = split /[.]/xsm, _dns_name($name);
+
+  while ( @labels > 1 ) {
+    my $domain = join q{.}, @labels;
+
+    my $rsp = $self->_route53->ListHostedZonesByName( { DNSName => $domain } );
+
+    my @zones = grep { !$_->{Config}->{PrivateZone} && !$_->{LinkedService} }
+      grep { _dns_name( $_->{Name} ) eq $domain } @{ $rsp->{HostedZones} // [] };
+
+    die sprintf "ERROR: there are %d public zones for %s - use zone:id to choose one of: %s\n", scalar @zones, $domain,
+      join q{, }, map { _zone_id($_) } @zones
+      if @zones > 1;
+
+    return $zones[0]
+      if @zones;
+
+    shift @labels;
+  }
+
+  die sprintf "ERROR: there is no public Route 53 zone for %s that you can change\n", $name;
+}
+
+########################################################################
+sub _zone_id { return $_[0]->{Id} =~ s/\A.*\///xsmr; }
+########################################################################
+
+########################################################################
+# The records with exactly this name and type. There is more than one only
+# if they use a routing policy, such as weights.
+########################################################################
+sub _route53_get_records {
+########################################################################
+  my ( $self, $zone_id, $name, $type ) = @_;
+
+  my $rsp = $self->_route53->ListResourceRecordSets(
+    { HostedZoneId    => $zone_id,
+      StartRecordName => $name,
+      StartRecordType => $type,
+      MaxItems        => $MAX_LISTED_RECORDS,
+    }
+  );
+
+  return grep { _dns_name( $_->{Name} ) eq _dns_name($name) && $_->{Type} eq $type } @{ $rsp->{ResourceRecordSets} // [] };
+}
+
+########################################################################
+sub _route53_change {
+########################################################################
+  my ( $self, $zone_id, $action, $record ) = @_;
+
+  return $self->_route53->ChangeResourceRecordSets(
+    { HostedZoneId => $zone_id,
+      ChangeBatch  => { Changes => [ { Action => $action, ResourceRecordSet => $record } ] },
+    }
+  );
+}
+
+########################################################################
+# Separates ttl:number and zone:id from the other arguments
+########################################################################
+sub _dns_args {
+########################################################################
+  my ( $self, @args ) = @_;
+
+  my ( %options, @values );
+
+  foreach my $arg (@args) {
+    if ( $arg =~ /\A(ttl|zone)[:=]([[:alnum:]]+)\z/xsm ) {
+      $options{$1} = $2;
+      next;
+    }
+
+    push @values, $arg;
+  }
+
+  die "ERROR: ttl must be a number\n"
+    if defined $options{ttl} && $options{ttl} !~ /\A\d+\z/xsm;
+
+  return ( \%options, @values );
+}
+
+########################################################################
+# DNS needs quotes around text, in pieces of up to 255 characters
+########################################################################
+sub _dns_text {
+########################################################################
+  my ($value) = @_;
+
+  return $value
+    if $value =~ /\A"/xsm;
+
+  my @strings = $value =~ /(.{1,$MAX_TXT_STRING})/xsmg;
+
+  return join q{ }, map { sprintf '"%s"', s/(["\\])/\\$1/xsmgr } @strings;
+}
+
+########################################################################
+sub cmd_route53_get_hosted_zone {
+########################################################################
+  my ($self) = @_;
+
+  my ($domain) = $self->get_args;
+
+  die "ERROR: usage: get-hosted-zone domain\n"
+    if !$domain;
+
+  my $zone = eval { return $self->_route53_find_zone($domain); };
+
+  return $self->_handle_response( $zone ? { Id => _zone_id($zone), Name => $zone->{Name} } : undef );
+}
+
+########################################################################
+sub cmd_route53_get_dns_record {
+########################################################################
+  my ($self) = @_;
+
+  my ( $options, $name, $type ) = $self->_dns_args( $self->get_args );
+
+  die "ERROR: usage: get-dns-record name type [zone:id]\n"
+    if !$name || !$type;
+
+  my $records = eval {
+    my $zone_id = $options->{zone} // _zone_id( $self->_route53_find_zone($name) );
+    my @records = $self->_route53_get_records( $zone_id, $name, uc $type );
+
+    return @records ? \@records : q{};
+  };
+
+  return $self->_handle_response($records);
+}
+
+########################################################################
+sub cmd_route53_create_dns_record {
+########################################################################
+  my ($self) = @_;
+
+  my ( $options, $name, $type, @values ) = $self->_dns_args( $self->get_args );
+
+  my $record;
+
+  if ( $name && $name =~ /\Afile:\/\/(.+)\z/xsm ) {
+    $record = slurp_json($1);
+  }
+  elsif (@values) {
+    $type = uc $type;
+
+    $record = {
+      Name            => $name,
+      Type            => $type,
+      TTL             => $options->{ttl} // $DEFAULT_TTL,
+      ResourceRecords => [ map { { Value => $type eq 'TXT' ? _dns_text($_) : $_ } } @values ],
+    };
+  }
+
+  die "ERROR: usage: create-dns-record name type value [value ...] [ttl:seconds] [zone:id]\n"
+    . "              create-dns-record file://record.json [zone:id]\n"
+    if !$record || !$record->{Name} || !$record->{Type};
+
+  # CREATE fails if there is already a record with this name and type
+  my $rsp = eval {
+    my $zone_id = $options->{zone} // _zone_id( $self->_route53_find_zone( $record->{Name} ) );
+
+    $self->_route53_change( $zone_id, CREATE => $record );
+
+    return $record;
+  };
+
+  return $self->_handle_response($rsp);
+}
+
+########################################################################
+sub cmd_route53_delete_dns_record {
+########################################################################
+  my ($self) = @_;
+
+  my ( $options, $name, $type ) = $self->_dns_args( $self->get_args );
+
+  die "ERROR: usage: delete-dns-record name type [zone:id]\n"
+    if !$name || !$type;
+
+  my $deleted = eval {
+    my $zone_id = $options->{zone} // _zone_id( $self->_route53_find_zone($name) );
+    my @records = $self->_route53_get_records( $zone_id, $name, uc $type );
+
+    die sprintf "ERROR: there are %d %s records for %s that use a routing policy - not deleting them\n",
+      scalar @records, uc $type, $name
+      if @records > 1;
+
+    return q{}
+      if !@records;
+
+    $self->_route53_change( $zone_id, DELETE => $records[0] );
+
+    return $records[0];
+  };
+
+  return $self->_handle_response($deleted)
+    if $EVAL_ERROR || $deleted || !$self->get_report_step;
+
+  return $self->cmd_report_step( $self->get_report_step, $self->command, 'not-found' );
+}
+
+########################################################################
+# An MX record redirects all of a domain's mail, so never replace one.
+########################################################################
+sub cmd_route53_create_mx_record {
+########################################################################
+  my ($self) = @_;
+
+  my ( $options, $domain ) = $self->_dns_args( $self->get_args );
+
+  die "ERROR: usage: create-mx-record domain [ttl:seconds] [zone:id]\n"
+    if !$domain;
+
+  my $value = sprintf '10 inbound-smtp.%s.amazonaws.com', $self->get_region;
+
+  my $rsp = eval {
+    my $zone_id = $options->{zone} // _zone_id( $self->_route53_find_zone($domain) );
+
+    if ( my ($record) = $self->_route53_get_records( $zone_id, $domain, 'MX' ) ) {
+      my @servers = map { $_->{Value} } @{ $record->{ResourceRecords} // [] };
+
+      return $record
+        if @servers == 1 && _dns_name( $servers[0] ) eq $value;  # already done
+
+      die sprintf "ERROR: %s already receives mail at %s - not changing it. Use a subdomain, or delete that record first.\n",
+        $domain, join q{, }, @servers;
+    }
+
+    my $record = {
+      Name            => $domain,
+      Type            => 'MX',
+      TTL             => $options->{ttl} // $DEFAULT_TTL,
+      ResourceRecords => [ { Value => $value } ],
+    };
+
+    $self->_route53_change( $zone_id, CREATE => $record );
+
+    return $record;
+  };
+
+  return $self->_handle_response($rsp);
+}
+
+1;

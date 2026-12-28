@@ -21,6 +21,7 @@ with 'Amazon::Lambda::Runtime::Builder::Role::ELBv2';
 with 'Amazon::Lambda::Runtime::Builder::Role::IAM';
 with 'Amazon::Lambda::Runtime::Builder::Role::Lambda';
 with 'Amazon::Lambda::Runtime::Builder::Role::Logs';
+with 'Amazon::Lambda::Runtime::Builder::Role::Route53';
 with 'Amazon::Lambda::Runtime::Builder::Role::S3';
 with 'Amazon::Lambda::Runtime::Builder::Role::SES';
 with 'Amazon::Lambda::Runtime::Builder::Role::SQS';
@@ -479,11 +480,13 @@ sub main {
     'create-assume-policy'             => \&cmd_iam_create_assume_policy,
     'create-bucket'                    => \&cmd_s3_create_bucket,
     'create-cpanfile'                  => \&cmd_create_cpanfile,
+    'create-dns-record'                => \&cmd_route53_create_dns_record,
     'create-eventsource-mappings'      => \&cmd_lambda_create_eventsource_mappings,
     'create-function'                  => \&cmd_lambda_create_function,
     'create-function-url-config'       => \&cmd_lambda_create_function_url_config,
     'create-invalidation'              => \&cmd_cloudfront_create_invalidation,
     'create-log-group'                 => \&cmd_logs_create_log_group,
+    'create-mx-record'                 => \&cmd_route53_create_mx_record,
     'create-queue'                     => \&cmd_sqs_create_queue,
     'create-receipt-rule'              => \&cmd_ses_create_receipt_rule,
     'create-repository'                => \&cmd_ecr_create_repository,
@@ -492,6 +495,7 @@ sub main {
     'create-topic'                     => \&cmd_sns_create_topic,
     'delete-alb-listener-rule'         => \&cmd_elbv2_delete_alb_listener_rule,
     'delete-bucket'                    => \&cmd_s3_delete_bucket,
+    'delete-dns-record'                => \&cmd_route53_delete_dns_record,
     'delete-docker-image'              => \&cmd_delete_docker_image,
     'delete-eventsource-mappings'      => \&cmd_lambda_delete_eventsource_mappings,
     'delete-function'                  => \&cmd_lambda_delete_function,
@@ -526,11 +530,13 @@ sub main {
     'get-alb-listener-rule'            => \&cmd_elbv2_get_alb_target_group,
     'get-bucket-notification'          => \&cmd_s3_get_bucket_notification_configuration,
     'get-bucket-policy'                => \&cmd_s3_get_bucket_policy,
+    'get-dns-record'                   => \&cmd_route53_get_dns_record,
     'get-function'                     => \&cmd_lambda_get_function,
     'get-function-arn'                 => \&cmd_lambda_get_function_arn,
     'get-function-concurrency'         => \&cmd_lambda_get_function_concurrency,
     'get-function-configuration'       => \&cmd_lambda_get_function_configuration,
     'get-function-url-config'          => \&cmd_lambda_get_function_url_config,
+    'get-hosted-zone'                  => \&cmd_route53_get_hosted_zone,
     'get-lambda-policy'                => \&cmd_lambda_get_policy,
     'get-lifecycle-policy'             => \&cmd_ecr_get_lifecycle_policy,
     'get-lifecycle-rule'               => \&cmd_s3_get_lifecycle_rule,
@@ -1057,6 +1063,53 @@ configure prerequisites), to stdout or to C<--output>.
 =item B<get-meta> I<key> (requires C<--tarball>)
 
 [local] Print a single value from the tarball's C<META.json>.
+
+=back
+
+=head3 Route 53 Functions
+
+These find the zone for a name themselves. They use only public zones, and
+skip a zone that belongs to a service such as Cloud Map because only that
+service can change it. Add C<zone:>I<id> to use a particular zone, which may
+be a private one.
+
+A build never runs these. DNS affects more than your Lambda, so changing it
+is up to you.
+
+=over 4
+
+=item B<create-dns-record> I<name> I<type> I<value> [I<value> ...] [C<ttl:>I<seconds>] [C<zone:>I<id>]
+
+[write] Create a record. Fails if there is already a record with that name
+and type, and never changes one. The TTL is 300 seconds unless you set it.
+C<TXT> values are quoted for you:
+
+  alr-helper create-dns-record _dmarc.example.com TXT 'v=DMARC1; p=none'
+
+For an alias or a routing policy, put a C<ResourceRecordSet> in a file, in
+the format that AWS documents for
+C<aws route53 change-resource-record-sets>:
+
+  alr-helper create-dns-record file://record.json
+
+=item B<create-mx-record> I<domain> [C<ttl:>I<seconds>] [C<zone:>I<id>]
+
+[write] Have SES in the current region receive all mail for the domain.
+Fails if the domain already receives mail somewhere else.
+
+=item B<delete-dns-record> I<name> I<type> [C<zone:>I<id>]
+
+[write] Delete a record and print what was deleted, so that you can put it
+back.
+
+=item B<get-dns-record> I<name> I<type> [C<zone:>I<id>]
+
+[read] Show a record as Route 53 has it, whatever your DNS server says.
+Prints nothing if there is none.
+
+=item B<get-hosted-zone> I<domain>
+
+[read] Show the zone that these commands use for a name.
 
 =back
 
