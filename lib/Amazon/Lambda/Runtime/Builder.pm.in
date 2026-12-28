@@ -97,14 +97,20 @@ sub init_logger {
 }
 
 ########################################################################
+# Use the same values that make does. In a makefile, lambda.env wins over
+# a variable that happens to be set in your shell.
+########################################################################
 sub _load_lambda_env {
 ########################################################################
   my ($self) = @_;
 
   my $file = 'lambda.env';
-  return if !-e $file;
 
-  open my $fh, '<', $file or return;
+  return
+    if !-e $file;
+
+  open my $fh, '<', $file
+    or return;
 
   while ( my $line = <$fh> ) {
     chomp $line;
@@ -114,10 +120,17 @@ sub _load_lambda_env {
     my ( $key, $value ) = $line =~ /\A\s*(\w+)\s*=\s*(.*?)\s*\z/xsm;
     next if !defined $key;
 
-    $ENV{$key} //= $value;  # //= so a real env override wins
+    $ENV{$key} = $value;
   }
 
   close $fh;
+
+  # VAR=value on the command line goes to make too, and wins
+  foreach my $arg ( $self->get_args ) {
+    if ( $arg =~ /\A(\w+)=(.*)\z/xsm ) {
+      $ENV{$1} = $2;
+    }
+  }
 
   return;
 }
@@ -1834,7 +1847,7 @@ L</CONFIGURATION>).
 
 B<Build a CPAN distribution> - turn your handler into a standard CPAN
 distribution and produce a tarball. C<make image> resolves
-C<DIST_TARBALL> to the most recent C<$(DIST_NAME)-*.tar.gz> in
+C<DIST_TARBALL> to the highest version of C<$(DIST_NAME)-VERSION.tar.gz> in
 C<$(BUILDER_HOME)>, where C<DIST_NAME> comes from that distribution's
 C<META.json>.
 
@@ -1887,7 +1900,7 @@ B<Tear down> when finished:
 =head2 Phase 1 - Build the container image
 
 C<make image> requires a CPAN distribution tarball
-(C<$(DIST_NAME)-*.tar.gz>) to already exist in C<$(BUILDER_HOME)> - see
+(C<$(DIST_NAME)-VERSION.tar.gz>) to already exist in C<$(BUILDER_HOME)> - see
 Workflow step 5.
 
 The image is built in layers:
@@ -2117,7 +2130,9 @@ current directory.
 =item C<DIST_TARBALL>
 
 The tarball to build. Default: the highest-versioned
-C<$(DIST_NAME)-*.tar.gz> in C<$(BUILDER_HOME)>.
+C<$(DIST_NAME)-VERSION.tar.gz> in C<$(BUILDER_HOME)>. Other tarballs, such as
+the C<$(DIST_NAME)-VERSION-archive.tar.gz> that C<make archive> creates, are
+ignored.
 
 =item C<PAYLOAD>
 

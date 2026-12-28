@@ -1,5 +1,27 @@
 Sun Dec 27 17:04:40 2026  Rob Lauer  <rclauer@gmail.com>
 
+	[1.8.0-12]:
+	* share/Makefile.mk
+	- DIST_TARBALL must be NAME-VERSION.tar.gz
+	- create cpanfile and debian-packages only if the command succeeds
+
+	[code]:
+	* lib/Amazon/Lambda/Runtime/Builder/Helper.pm.in
+	(_fetch_meta): die if there is no META.json
+	* lib/Amazon/Lambda/Runtime/Builder.pm.in: pod
+
+	[tests]:
+	* t/tarball.t: new
+
+	[1.8.0-11]:
+
+	[code]:
+	* lib/Amazon/Lambda/Runtime/Builder.pm.in
+	(_load_lambda_env): lambda.env wins over the environment, use VAR=value arguments
+
+	[tests]:
+	* t/environment.t: new
+
 	[1.8.0-10]:
 
 	[code]:

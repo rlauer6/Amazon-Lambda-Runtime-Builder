@@ -258,9 +258,12 @@ sub _fetch_meta {
 
   my $tarball   = $self->get_tarball;
   my $dist_name = basename( $tarball, qw(.tar.gz) );
-  my $meta      = $tar->get_content("$dist_name/META.json");
+  my $file      = "$dist_name/META.json";
 
-  return decode_json($meta);
+  die "ERROR: $tarball is not a CPAN distribution - it does not contain $file\n"
+    if !$tar->contains_file($file);
+
+  return decode_json( $tar->get_content($file) );
 }
 
 ########################################################################

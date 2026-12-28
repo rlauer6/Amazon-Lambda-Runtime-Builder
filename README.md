@@ -744,7 +744,7 @@ check-env-file` to confirm nothing required is still missing (see
 ["CONFIGURATION"](#configuration)).
 5. **Build a CPAN distribution** - turn your handler into a standard CPAN
 distribution and produce a tarball. `make image` resolves
-`DIST_TARBALL` to the most recent `$(DIST_NAME)-*.tar.gz` in
+`DIST_TARBALL` to the highest version of `$(DIST_NAME)-VERSION.tar.gz` in
 `$(BUILDER_HOME)`, where `DIST_NAME` comes from that distribution's
 `META.json`.
 
@@ -787,7 +787,7 @@ source for your trigger type in one command:
 ## Phase 1 - Build the container image
 
 `make image` requires a CPAN distribution tarball
-(`$(DIST_NAME)-*.tar.gz`) to already exist in `$(BUILDER_HOME)` - see
+(`$(DIST_NAME)-VERSION.tar.gz`) to already exist in `$(BUILDER_HOME)` - see
 Workflow step 5.
 
 The image is built in layers:
@@ -993,7 +993,9 @@ types.
 - `DIST_TARBALL`
 
     The tarball to build. Default: the highest-versioned
-    `$(DIST_NAME)-*.tar.gz` in `$(BUILDER_HOME)`.
+    `$(DIST_NAME)-VERSION.tar.gz` in `$(BUILDER_HOME)`. Other tarballs, such as
+    the `$(DIST_NAME)-VERSION-archive.tar.gz` that `make archive` creates, are
+    ignored.
 
 - `PAYLOAD`
 

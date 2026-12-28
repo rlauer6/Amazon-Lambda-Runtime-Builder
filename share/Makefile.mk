@@ -42,7 +42,12 @@ BUILDER_HOME  ?= $(CURDIR)
 CACHE_DIR     := $(BUILDER_HOME)/.cache/$(FUNCTION_NAME)
 NO_ECHO       ?= @
 DIST_NAME     ?= $(subst ::,-,$(MODULE_NAME))
-DIST_TARBALL  ?= $(shell ls $(BUILDER_HOME)/$(DIST_NAME)-*.tar.gz 2>/dev/null | sort -V | tail -1)
+
+# The highest version of NAME-VERSION.tar.gz. Other tarballs may have
+# similar names, such as the NAME-VERSION-archive.tar.gz that `make archive`
+# creates.
+DIST_TARBALL  ?= $(shell ls $(BUILDER_HOME)/$(DIST_NAME)-*.tar.gz 2>/dev/null | \
+    grep -E '/$(DIST_NAME)-v?[0-9][0-9._]*(-TRIAL[0-9]*)?[.]tar[.]gz$$' | sort -V | tail -1)
 
 PAYLOAD ?= $(firstword $(wildcard payload-$(TRIGGER_TYPE).json) \
                        $(wildcard $(FRAMEWORK_DIR)/payload-$(TRIGGER_TYPE).json) \
@@ -71,7 +76,7 @@ endif
 
 ifneq ($(NEEDS_TARBALL),)
 ifeq ($(DIST_TARBALL),)
-  $(error No tarball $(DIST_TARBALL) found in $(BUILDER_HOME) - run 'make dist' first)
+  $(error No tarball named $(DIST_NAME)-VERSION.tar.gz found in $(BUILDER_HOME) - run 'make dist' first, or set DIST_TARBALL)
 endif
 endif
 
@@ -103,7 +108,12 @@ $(CACHE_DIR):
 ########################################################################
 $(CACHE_DIR)/cpanfile: $(DIST_TARBALL) | $(CACHE_DIR)
 	$(NO_ECHO)alr-helper report-step $@ start; \
-	alr-helper create-cpanfile --tarball $(DIST_TARBALL) > $@; \
+	alr-helper create-cpanfile --tarball $(DIST_TARBALL) > $@.tmp || { \
+	  rm -f $@.tmp; \
+	  alr-helper report-step $@ done fail; \
+	  exit 1; \
+	}; \
+	mv $@.tmp $@; \
 	alr-helper report-step $@ done ok
 
 ########################################################################
@@ -113,7 +123,12 @@ $(CACHE_DIR)/cpanfile: $(DIST_TARBALL) | $(CACHE_DIR)
 $(CACHE_DIR)/debian-packages: $(CACHE_DIR)/cpanfile
 	$(NO_ECHO)if command -v cpan-sysdeps > /dev/null 2>&1; then \
 	  alr-helper report-step $@ start; \
-	  cpan-sysdeps find-deps --cpanfile $< > $@; \
+	  cpan-sysdeps find-deps --cpanfile $< > $@.tmp || { \
+	    rm -f $@.tmp; \
+	    alr-helper report-step $@ done fail; \
+	    exit 1; \
+	  }; \
+	  mv $@.tmp $@; \
 	  alr-helper report-step $@ done ok; \
 	else \
 	  touch $@; \
