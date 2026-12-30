@@ -1162,11 +1162,11 @@ on your machine. If you publish a new one, use `NOCACHE` (9.3).
 The second is **Docker's own layer cache**, which answers *once
 `docker build` runs, which layers inside it rebuild?* The Dockerfile
 is ordered so that stable things sit below volatile ones: the base OS
-packages, then the `cpm` install of your `cpanfile` dependencies (kept
-warm across builds by a build cache mount, so unchanged dependencies
-aren't reinstalled), then the install of your distribution tarball,
-then the reinstall layer (9.4), then the copy onto the layer
-beneath. A change high in that order rebuilds only from that point up.
+packages, then the `cpm` install of your `cpanfile` dependencies (which
+runs only if the `cpanfile` changes, and then installs all of them from
+nothing, so the image has only what your distribution asks for), then
+the install of your distribution tarball, then the reinstall layer
+(9.4), then the copy onto the layer beneath. A change high in that order rebuilds only from that point up.
 
 The practical consequence: to rebuild because your *code* or your
 settings changed, you don't do anything special. To rebuild when `make`

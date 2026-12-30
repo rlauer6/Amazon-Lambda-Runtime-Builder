@@ -1,5 +1,16 @@
 Sun Dec 27 17:04:40 2026  Rob Lauer  <rclauer@gmail.com>
 
+	[1.8.0-19]:
+	* share/Dockerfile
+	- install in an empty directory, cache only the downloads
+	- use --use-install-command for every install
+	- remove rsync
+	* GETTING-STARTED.md: docs
+
+	[tests]:
+	* t/builder-image.t: how modules are installed
+
+
 	[1.8.0-18]:
 	* share/streaming.mk
 	- each permission has its condition

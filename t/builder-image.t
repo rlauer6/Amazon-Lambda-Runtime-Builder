@@ -57,6 +57,31 @@ subtest 'builder image argument' => sub {
   return;
 };
 
+########################################################################
+subtest 'modules' => sub {
+########################################################################
+  open my $fh, '<', "$share/Dockerfile" or die "open Dockerfile: $OS_ERROR";
+  my $dockerfile = join q{}, <$fh>;
+  close $fh or die "close Dockerfile: $OS_ERROR";
+
+  $dockerfile =~ s/^\s*[#][^\n]*\n//xsmg;
+  $dockerfile =~ s/\\\n//xsmg;
+
+  my @installs = $dockerfile =~ /(cpm\sinstall\s[^;\n]*)/xsmg;
+
+  is( scalar @installs, 3, 'dependencies, distribution and requires.reinstall' );
+
+  foreach my $install (@installs) {
+    like( $install, qr/\s--use-install-command\s/xsm,       'runs postambles' );
+    like( $install, qr/\s-L\s\/usr\/src\/app\/local\s/xsm,  'where the image has them' );
+    like( $install, qr/\s--show-build-log-on-failure\s/xsm, 'says why it fails' );
+  }
+
+  # Functions share a cache, so there must be no installed modules in it
+  my @caches = $dockerfile =~ /--mount=type=cache,target=(\S+)/xsmg;
+  is_deeply( \@caches, ['/root/.perl-cpm/cache'], 'only downloads are cached' );
+};
+
 done_testing;
 
 1;
