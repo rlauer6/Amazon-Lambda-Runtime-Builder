@@ -7,7 +7,7 @@ use English qw(-no_match_vars);
 use List::Util qw(any max min none sum0);
 
 use Readonly;
-Readonly::Scalar our $MAX_FILE_PAGES     => 10;    # 1,000 files each
+Readonly::Scalar our $MAX_FILE_PAGES     => 10;  # 1,000 files each
 Readonly::Scalar our $BYTES_PER_UNIT     => 1024;
 Readonly::Scalar our $SETUP_NOTIFICATION => 'AMAZON_SES_SETUP_NOTIFICATION';
 
@@ -64,7 +64,7 @@ sub _remaining_resources {
     if $trigger_type ne 'ses-s3';
 
   my $rule_set  = eval { return $self->_ses_active_rule_set // {}; };
-  my $ses_error = $rule_set ? undef : _error_summary($EVAL_ERROR);
+  my $ses_error = $rule_set ? undef                         : _error_summary($EVAL_ERROR);
   my @rules     = $rule_set ? @{ $rule_set->{rules} // [] } : ();
 
   if ($ses_error) {
@@ -147,7 +147,7 @@ sub _count_files {
     my @objects = @{ $rsp->{objects} };
 
     $files{count} += @objects;
-    $files{setup} += grep { $_->{key} =~ /$SETUP_NOTIFICATION\z/xsm } @objects;
+    $files{setup} += grep     { $_->{key} =~ /$SETUP_NOTIFICATION\z/xsm } @objects;
     $files{size}  += sum0 map { $_->{size} } @objects;
 
     foreach my $date ( map { substr $_->{last_modified}, 0, 10 } @objects ) {
@@ -296,7 +296,7 @@ sub _recipient_matches {
 ########################################################################
   my ( $recipient, $domain ) = @_;
 
-  return $domain =~ /\Q$recipient\E\z/xsm
+  return $domain  =~ /\Q$recipient\E\z/xsm
     if $recipient =~ /\A[.]/xsm;
 
   return $recipient =~ s/\A.*[@]//xsmr eq $domain;

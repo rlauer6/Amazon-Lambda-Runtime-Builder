@@ -868,8 +868,8 @@ sub cmd_report_step {
     print {$fh} sprintf "%s\n", join q{ }, @line;
     close $fh;
   }
-  else {  # bare make => stdout
-    print {*STDOUT} sprintf "%s\n", join q{ }, @line;
+  else {  # bare make => stderr, because recipes capture stdout
+    print {*STDERR} sprintf "%s\n", join q{ }, @line;
   }
 
   return $SUCCESS;

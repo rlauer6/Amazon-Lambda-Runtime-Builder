@@ -1,5 +1,19 @@
 Sun Dec 27 17:04:40 2026  Rob Lauer  <rclauer@gmail.com>
 
+	[1.8.0-16]:
+	* share/streaming.mk: do not report get-function-url-config
+
+	[code]:
+	* lib/Amazon/Lambda/Runtime/Builder.pm.in
+	(cmd_report_step): write to stderr if there is no status channel
+	* lib/Amazon/Lambda/Runtime/Builder/Helper.pm.in
+	- pod
+	(cmd_report_step): likewise
+
+	[tests]:
+	* t/report-step.t: new
+
+
 	[1.8.0-15]:
 	* profiles.yml: removed
 	* share/lambda-mapping.yml: -role.profile, version 1.11

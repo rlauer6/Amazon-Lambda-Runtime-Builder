@@ -347,8 +347,8 @@ sub cmd_report_step {
     print {$fh} sprintf "%s\n", join q{ }, @line;
     close $fh;
   }
-  else {  # bare make => stdout
-    print {*STDOUT} sprintf "%s\n", join q{ }, @line;
+  else {  # bare make => stderr, because recipes capture stdout
+    print {*STDERR} sprintf "%s\n", join q{ }, @line;
   }
 
   return $SUCCESS;
@@ -1092,7 +1092,8 @@ configure prerequisites), to stdout or to C<--output>.
 =item B<report-step> I<make-target> I<step> I<status> [I<key=value> ...]
 
 [local] Report the progress of a step. The makefiles use this for the
-progress that C<alr-builder> shows.
+progress that C<alr-builder> shows. If you run C<make> yourself, it is
+written to stderr.
 
 =back
 
@@ -1375,7 +1376,8 @@ Write output to I<file> instead of stdout, for C<create-cpanfile>.
 =item B<--report-step>, B<-R> I<make-target>
 
 Also report the result as a step of a C<make> target. The makefiles use
-this for the progress that C<alr-builder> shows.
+this for the progress that C<alr-builder> shows. See C<report-step>. Don't
+use it in a recipe that captures stderr and parses the output.
 
 =item B<--route53-profile>, B<--dns-profile> I<profile>
 

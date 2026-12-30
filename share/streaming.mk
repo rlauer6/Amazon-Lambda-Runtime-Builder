@@ -5,7 +5,7 @@ INVOKE_MODE ?= RESPONSE_STREAM
 $(CACHE_DIR)/lambda-function-url:  $(CACHE_DIR)/lambda-function-url-permission \
     $(CACHE_DIR)/lambda-function-url-invoke-permission | $(CACHE_DIR) ## create Lambda function URL for streaming
 	$(NO_ECHO)alr-helper report-step $@ start; \
-	url="$$(alr-helper --report-step $@ get-function-url-config $(FUNCTION_NAME) 2>&1 || true)"; \
+	url="$$(alr-helper get-function-url-config $(FUNCTION_NAME) 2>&1 || true)"; \
 	if echo "$$url" | grep -q 'ResourceNotFoundException'; then \
 	    url="$$(alr-helper --report-step $@ create-function-url-config $(FUNCTION_NAME) $(INVOKE_MODE) | dnk FunctionURL)"; \
 	elif echo "$$url" | grep -q 'error\|Error'; then \
