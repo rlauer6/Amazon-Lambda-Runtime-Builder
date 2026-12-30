@@ -68,6 +68,12 @@ RESOLVER               ?=
 PLATFORM_IMAGE         ?=
 LOG_RETENTION          ?= 1
 
+# NOCACHE builds the image once each time you run make, although a pipeline
+# runs make more than once
+ifndef ALRB_RUN_ID
+export ALRB_RUN_ID := $(shell echo $$(date +%s)-$$$$)
+endif
+
 NEEDS_TARBALL := $(filter-out clean,$(MAKECMDGOALS))
 
 ifeq ($(HANDLER_CLASS),)
@@ -149,9 +155,41 @@ $(CACHE_DIR)/tarball-validated: $(DIST_TARBALL) | $(CACHE_DIR)
 	alr-helper report-step $@ done ok
 
 ########################################################################
+# What the image is built from, except for the tarball. This always runs,
+# but the file is only replaced if something is different.
+#
+# CACHE_BUST and NOCACHE are requests. The last ones are kept, so leaving
+# them out the next time is not a difference.
+########################################################################
+.PHONY: FORCE
+FORCE:
+
+IMAGE_BASE = $(or $(strip $(PLATFORM_IMAGE)),perl-lambda-base:latest)
+
+$(CACHE_DIR)/image-inputs: FORCE | $(CACHE_DIR)
+	$(NO_ECHO)last() { sed -n "s/^$$1=//p" $@ 2>/dev/null || true; }; \
+	checksum() { test ! -e "$$1" || cksum < "$$1"; }; \
+	cache_bust="$(CACHE_BUST)"; \
+	nocache="$(if $(strip $(NOCACHE)),$(ALRB_RUN_ID))"; \
+	{ \
+	  echo "HANDLER_CLASS=$(HANDLER_CLASS)"; \
+	  echo "BUILDER_IMAGE=$(BUILDER_IMAGE)"; \
+	  echo "EXTRA_BUILD_PACKAGES=$(EXTRA_BUILD_PACKAGES)"; \
+	  echo "EXTRA_RUNTIME_PACKAGES=$(EXTRA_RUNTIME_PACKAGES)"; \
+	  echo "RESOLVER=$(RESOLVER)"; \
+	  echo "IMAGE_BASE=$(IMAGE_BASE) $$(docker image inspect -f '{{.Id}}' $(IMAGE_BASE) 2>/dev/null || true)"; \
+	  echo "Dockerfile=$$(checksum $(FRAMEWORK_DIR)/Dockerfile)"; \
+	  echo "requires.reinstall=$$(checksum requires.reinstall)"; \
+	  echo "CACHE_BUST=$${cache_bust:-$$(last CACHE_BUST)}"; \
+	  echo "NOCACHE=$${nocache:-$$(last NOCACHE)}"; \
+	} > $@.tmp; \
+	if cmp -s $@.tmp $@; then rm -f $@.tmp; else mv -f $@.tmp $@; fi
+
+########################################################################
 # create Docker image
 ########################################################################
 $(CACHE_DIR)/image: \
+    $(CACHE_DIR)/image-inputs \
     $(CACHE_DIR)/cpanfile \
     $(DIST_TARBALL) \
     $(CACHE_DIR)/debian-packages \
@@ -166,17 +204,22 @@ $(CACHE_DIR)/image: \
 	if [[ -n "$(RESOLVER)" ]]; then \
 	  resolver="--build-arg RESOLVER=\"--resolver $(RESOLVER)\""; \
 	fi; \
+	cache_bust="$$(sed -n 's/^CACHE_BUST=//p' $(CACHE_DIR)/image-inputs)"; \
 	alr-helper report-step $@ docker-build start; \
 	docker build $(NOCACHE) \
 	  --build-arg DIST_TARBALL=$$(basename $(DIST_TARBALL)) \
-	  --build-arg CACHE_BUST="$(CACHE_BUST)" \
+	  --build-arg CACHE_BUST="$$cache_bust" \
 	  --build-arg HANDLER_CLASS=$(HANDLER_CLASS) \
 	  --build-arg BUILDER_IMAGE="$(BUILDER_IMAGE)" \
 	  --build-arg EXTRA_BUILD_PACKAGES="$(EXTRA_BUILD_PACKAGES)" \
 	  --build-arg EXTRA_RUNTIME_PACKAGES="$(EXTRA_RUNTIME_PACKAGES)" \
 	  $$(test -n "$(PLATFORM_IMAGE)" && echo "--build-arg PLATFORM_IMAGE=$(PLATFORM_IMAGE)") \
 	  $$resolver \
-	  -f $$buildctx/Dockerfile -t $(REPO_NAME) $$buildctx 2>&1 && \
+	  -f $$buildctx/Dockerfile -t $(REPO_NAME) $$buildctx 2>&1 || { \
+	    rm -f $@; \
+	    alr-helper report-step $@ docker-build fail; \
+	    exit 1; \
+	  }; \
 	alr-helper report-step $@ docker-build ok; \
 	docker inspect $(REPO_NAME):latest > $@ && chmod 444 $@ || { rm -f $@; exit 1; }; \
 	alr-helper report-step $@ docker-inspect ok; \
@@ -470,6 +513,7 @@ CLEANFILES = \
     $(CACHE_DIR)/ecr-uri \
     $(CACHE_DIR)/ecr-lifecycle-policy \
     $(CACHE_DIR)/image \
+    $(CACHE_DIR)/image-inputs \
     $(CACHE_DIR)/image-digest \
     $(CACHE_DIR)/lambda-function \
     $(CACHE_DIR)/lambda-function-url \

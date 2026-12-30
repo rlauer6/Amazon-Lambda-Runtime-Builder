@@ -1088,12 +1088,13 @@ types.
 
 - `CACHE_BUST`
 
-    Arbitrary value used to invalidate the `requires.reinstall` layer.
+    Any new value builds the image again and reinstalls the modules in
+    `requires.reinstall`. You don't have to repeat it the next time.
 
 - `NOCACHE`
 
-    Passed through to `docker build` (set to `--no-cache` to force a clean
-    build).
+    Passed through to `docker build`. Set it to `--no-cache` to build the
+    image again without Docker's layer cache.
 
 ## Function configuration and logging
 

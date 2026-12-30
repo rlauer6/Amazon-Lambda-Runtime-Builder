@@ -2228,12 +2228,13 @@ shared libraries at run time).
 
 =item C<CACHE_BUST>
 
-Arbitrary value used to invalidate the C<requires.reinstall> layer.
+Any new value builds the image again and reinstalls the modules in
+C<requires.reinstall>. You don't have to repeat it the next time.
 
 =item C<NOCACHE>
 
-Passed through to C<docker build> (set to C<--no-cache> to force a clean
-build).
+Passed through to C<docker build>. Set it to C<--no-cache> to build the
+image again without Docker's layer cache.
 
 =back
 

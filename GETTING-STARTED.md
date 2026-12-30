@@ -1128,7 +1128,8 @@ There are two caches between you and a rebuilt image, and they answer two differ
 The first is ALRB's own **sentinel** layer, which answers *does a build step run at all?* Every step records completion as a read-only file under `.cache/<function-name>/`, and the image build is an ordinary `make` target with ordinary dependencies:
 
 ```
-                 ┌──► cpanfile ───────────┐
+image-inputs ─────────────────────────────┐
+                 ┌──► cpanfile ───────────┤
 DIST_TARBALL ────┤                        ├──► image ──► deploy ──► image-digest ──► lambda-function ──► lambda-configuration
                  └──► tarball-validated ──┘
 ```
@@ -1142,6 +1143,17 @@ normal development loop is simply "rebuild your distribution, run
 `make lambda-pipeline`" — the new tarball pulls the rest of the chain
 along behind it.
 
+`image-inputs` covers everything else that goes into the image: the
+build variables such as `EXTRA_RUNTIME_PACKAGES` and `RESOLVER`, the
+contents of `requires.reinstall`, ALRB's own `Dockerfile`, and the base
+image (or your platform image). Every `make` that needs the image checks
+these, and replaces the file only if one is different, so a change
+rebuilds the image and no change does nothing. Look in the file to see
+what your image was built from.
+
+One thing it can't see is a base image that is only in a registry and not
+on your machine. If you publish a new one, use `NOCACHE` (9.3).
+
 The second is **Docker's own layer cache**, which answers *once
 `docker build` runs, which layers inside it rebuild?* The Dockerfile
 is ordered so that stable things sit below volatile ones: the base OS
@@ -1151,23 +1163,26 @@ aren't reinstalled), then the install of your distribution tarball,
 then the reinstall layer (9.4), then the copy onto the layer
 beneath. A change high in that order rebuilds only from that point up.
 
-The practical consequence: to rebuild because your *code* changed, you
-don't do anything special — a new tarball drives it. To rebuild the
-*same* tarball anyway — because something outside the tarball changed,
-or you want to force a clean build — you either invalidate a sentinel
+The practical consequence: to rebuild because your *code* or your
+settings changed, you don't do anything special. To rebuild when `make`
+can't see a change — because a module was republished under the same
+version, or you want to force a clean build — you either invalidate a sentinel
 (the `make` level) or bust Docker's layer cache (the Docker
 level). Those are the levers of the next two subsections.
 
 ### 9.3 Forcing rebuilds: cache busting
 
-Two variables reach the Docker layer cache, one surgical and one blunt:
+Two variables build the image again and reach the Docker layer cache, one
+surgical and one blunt:
 
 **`CACHE_BUST`** — the surgical one. Setting it to any new value
 invalidates the reinstall layer (9.4) and everything after it, while
 leaving the expensive dependency install below untouched. This is the
 lever for "a module I depend on was republished under the same
 version, and I need the image to pick it up" — the situation where
-nothing in your tarball changed but the resolved contents did.
+nothing in your tarball changed but the resolved contents did. It
+rebuilds once: you don't have to repeat the value, and leaving it out the
+next time changes nothing.
 
 ```
 make image CACHE_BUST=$(date +%s)
@@ -1295,8 +1310,10 @@ downward from whatever you touched:
   handler code / tarball    ─────────►    handler image → deploy → function
   cpanfile dependency       ─────────►    (dep layer up) → handler image → …
   a same-version module      ──CACHE_BUST►  reinstall layer → handler image → …
+  build variables           ─────────►    handler image → …
+  requires.reinstall        ─────────►    reinstall layer → handler image → …
   Dockerfile.platform       ─────────►    platform image → (clears handler chain)
-  perl-lambda-base          ─────────►    everything (rare; not a local build)
+  perl-lambda-base          ─────────►    handler image → …
 ```
 
 Appendix A turns this into a lookup table — every change you might
@@ -2017,6 +2034,8 @@ bottom.
 | A module republished at the *same* version | `make update-function CACHE_BUST=$(date +%s)` | reinstall layer → image → … | `CACHE_BUST` |
 | `requires.reinstall` (bumped a version) | `make update-function` | reinstall layer → image → … | — |
 | `requires.reinstall` (same version, rebuilt) | `make update-function CACHE_BUST=$(date +%s)` | reinstall layer → image → … | `CACHE_BUST` |
+| A build variable (packages, `RESOLVER`, …) | `make update-function` | image → … | — |
+| The base image on your machine | `make update-function` | image → … | — |
 | `Dockerfile.platform` | `make lambda-pipeline` | platform image → (clears & rebuilds handler chain) | — |
 | `./Dockerfile` (overlay, `OVERLAY` set) | `make update-function` | overlay image → function | — |
 | Memory or timeout | `make update-lambda-configuration` | lambda-configuration | — |
