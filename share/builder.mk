@@ -102,3 +102,12 @@ log-group-teardown:
 
 docker-image-teardown:
 	$(MAKE) -f $(ALR_BUILDER) docker-image-teardown
+
+lambda-function-url:
+	$(MAKE) -f $(ALR_BUILDER) lambda-function-url
+
+lambda-function-url-teardown:
+	$(MAKE) -f $(ALR_BUILDER) lambda-function-url-teardown
+
+test-streaming:
+	$(MAKE) -f $(ALR_BUILDER) test-streaming

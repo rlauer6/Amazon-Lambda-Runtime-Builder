@@ -3,6 +3,7 @@ requires "Amazon::API::CloudFront", "1.43.90";
 requires "Amazon::API::CloudWatchLogs", "1.43.90";
 requires "Amazon::API::ECR", "1.43.90";
 requires "Amazon::API::ELBv2", "1.43.90";
+requires "Amazon::API::Error", "2.8.3";
 requires "Amazon::API::EventBridge", "1.43.90";
 requires "Amazon::API::IAM", "1.43.90";
 requires "Amazon::API::Lambda", "1.43.90";

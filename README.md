@@ -1255,7 +1255,14 @@ teardown. `lambda-pipeline` dispatches to the right one based on
 - `lambda-function-url`
 
     Creates a Lambda Function URL with `auth-type NONE` and
-    `InvokeMode=$(INVOKE_MODE)`.
+    `InvokeMode=$(INVOKE_MODE)`, and shows it. **Anyone who has the URL can use
+    the function, and you pay for every request.** If it is not for everyone,
+    your handler must check who is asking.
+
+- `lambda-function-url-teardown`
+
+    Deletes the Function URL and the permissions to use it. The function is not
+    affected.
 
 - `test-streaming`
 

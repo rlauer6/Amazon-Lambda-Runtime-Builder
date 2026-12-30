@@ -973,9 +973,19 @@ C<PolicyName> and a C<PolicyDocument>.
 
 =over 4
 
-=item B<add-permission> I<function-name> I<statement-id> I<action> I<principal> I<source-arn>
+=item B<add-permission> I<function-name> I<statement-id> I<action> I<principal> [I<source-arn>] [I<name:value> ...]
 
-[write] Grant a service permission to invoke the function.
+[write] Grant a service permission to invoke the function. A Function URL
+that anyone can use needs two permissions, and each has a condition:
+
+ alr-helper add-permission my-function allow-public-url \
+   lambda:InvokeFunctionUrl '*' function-url-auth-type:NONE
+
+ alr-helper add-permission my-function allow-public-url-invoke \
+   lambda:InvokeFunction '*' invoked-via-function-url:true
+
+Without its condition, the second one lets any AWS account invoke the
+function directly.
 
 =item B<create-eventsource-mappings> I<function-name> I<arn-or-name> [I<key:value> ...]
 

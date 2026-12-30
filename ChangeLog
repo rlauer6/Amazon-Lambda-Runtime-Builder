@@ -1,5 +1,27 @@
 Sun Dec 27 17:04:40 2026  Rob Lauer  <rclauer@gmail.com>
 
+	[1.8.0-18]:
+	* share/streaming.mk
+	- each permission has its condition
+	(lambda-function-url): save and show the URL, fail if there is not one
+	(lambda-function-url-teardown): new
+	* share/builder.mk: +lambda-function-url, lambda-function-url-teardown,
+	test-streaming
+	* GETTING-STARTED.md: docs
+
+	[code]:
+	* lib/Amazon/Lambda/Runtime/Builder/Role/Lambda.pm.in
+	(_permission_conditions): new
+	(cmd_lambda_add_permission): function-url-auth-type,
+	invoked-via-function-url
+	* lib/Amazon/Lambda/Runtime/Builder/Helper.pm.in: pod
+	* lib/Amazon/Lambda/Runtime/Builder.pm.in: pod
+
+	[tests]:
+	* t/function-url.t: new
+
+
+
 	[1.8.0-17]:
 	* share/Makefile.mk
 	(image-inputs): new, build the image again if what it is built from changes

@@ -2419,7 +2419,14 @@ Removes targets and deletes the rule.
 =item C<lambda-function-url>
 
 Creates a Lambda Function URL with C<auth-type NONE> and
-C<InvokeMode=$(INVOKE_MODE)>.
+C<InvokeMode=$(INVOKE_MODE)>, and shows it. B<Anyone who has the URL can use
+the function, and you pay for every request.> If it is not for everyone,
+your handler must check who is asking.
+
+=item C<lambda-function-url-teardown>
+
+Deletes the Function URL and the permissions to use it. The function is not
+affected.
 
 =item C<test-streaming>
 

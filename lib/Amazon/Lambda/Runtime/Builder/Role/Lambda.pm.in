@@ -29,6 +29,12 @@ Readonly::Hash our %TYPE_TO_PRINCIPAL => (
   cognito     => 'cognito-idp.amazonaws.com',
 );
 
+# argument => [ member of AddPermission, values ]
+Readonly::Hash our %PERMISSION_CONDITIONS => (
+  'function-url-auth-type'   => [ 'FunctionUrlAuthType',   { NONE => 'NONE', AWS_IAM => 'AWS_IAM' } ],
+  'invoked-via-function-url' => [ 'InvokedViaFunctionUrl', { true => 1,      false   => 0 } ],
+);
+
 {
   my $lambda;
 
@@ -624,14 +630,47 @@ sub cmd_lambda_update_eventsource_mapping {
 }
 
 ########################################################################
+# [source-arn] [name:value ...]
+########################################################################
+sub _permission_conditions {
+########################################################################
+  my (@args) = @_;
+
+  my %conditions;
+
+  foreach my $arg ( grep {length} @args ) {
+    if ( $arg =~ /^arn:/xsm ) {
+      $conditions{SourceArn} = $arg;
+      next;
+    }
+
+    my ( $name, $value ) = split /[:=]/xsm, $arg, 2;
+
+    die sprintf "ERROR: %s is not a source ARN or one of %s\n", $arg, join q{, }, sort keys %PERMISSION_CONDITIONS
+      if !$PERMISSION_CONDITIONS{$name};
+
+    my ( $member, $valid ) = @{ $PERMISSION_CONDITIONS{$name} };
+
+    die sprintf "ERROR: %s must be one of %s\n", $name, join q{, }, sort keys %{$valid}
+      if !defined $value || !exists $valid->{$value};
+
+    $conditions{$member} = $valid->{$value};
+  }
+
+  return %conditions;
+}
+
+########################################################################
 sub cmd_lambda_add_permission {
 ########################################################################
   my ($self) = @_;
 
-  my ( $function_name, $statement_id, $action, $principal, $source_arn ) = $self->get_args;
+  my ( $function_name, $statement_id, $action, $principal, @conditions ) = $self->get_args;
 
-  die "ERROR: usage alr-builder-helper add-permission function-name statement-id action principal source-arn\n"
+  die "ERROR: usage: alr-helper add-permission function-name statement-id action principal [source-arn] [name:value ...]\n"
     if !$function_name || !$statement_id || !$action || !$principal;
+
+  my %conditions = _permission_conditions(@conditions);
 
   my $lambda  = $self->_lambda;
   my $account = $self->_sts_get_account;
@@ -642,8 +681,8 @@ sub cmd_lambda_add_permission {
         StatementId  => $statement_id,
         Action       => $action,
         Principal    => $principal,
-        $source_arn                      ? ( SourceArn     => $source_arn ) : (),
-        $principal eq 's3.amazonaws.com' ? ( SourceAccount => $account )    : (),
+        $principal eq 's3.amazonaws.com' ? ( SourceAccount => $account ) : (),
+        %conditions,
       }
     );
   };

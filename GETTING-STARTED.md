@@ -682,6 +682,11 @@ overrides `handler`, returns the code reference when the event looks
 like a Function URL request, and otherwise defers to the inherited
 dispatch. `alr-builder install --streaming` creates a handler like that.
 
+`make lambda-function-url` creates the URL and shows it. **Anyone who has
+the URL can use the function, and you pay for every request.** If it is not
+for everyone, your handler must check who is asking. `make
+lambda-function-url-teardown` removes the URL and keeps the function.
+
 **What every handler has.** Inside any `on_*` method,
 `$self->get_logger` returns the runtime's `Log::Log4perl` logger
 (output goes to CloudWatch; verbosity follows the `LOG_LEVEL`
@@ -1885,7 +1890,8 @@ bucket policy or a DNS record. `alr-helper help` lists its commands.
 
 | Target | Does |
 |---|---|
-| `lambda-function-url` | Create a streaming Function URL for the function |
+| `lambda-function-url` | Create a public, streaming Function URL for the function |
+| `lambda-function-url-teardown` | Delete the Function URL and its permissions, but not the function |
 | `test-streaming` | Invoke the Function URL with `curl` |
 | `enable-eventbridge-rule` / `disable-eventbridge-rule` | Resume / pause the schedule without teardown |
 | `delete-eventbridge-rule` | Remove targets and delete the rule |
