@@ -1,4 +1,8 @@
-Thu Dec 31 15:22:04 2026  Rob Lauer  <rclauer@gmail.com>
+Thu Dec 31 15:27:27 2026  Rob Lauer  <rclauer@gmail.com>
+
+	[1.8.0-35]:
+	* release-notes.md: 1.8.0
+	* release-notes/release-notes-1.8.0.md: new
 
 	[1.8.0-34]:
 	* share/ALB.pm.tmpl
