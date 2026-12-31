@@ -113,15 +113,18 @@ computer. That's fine, because they will be installed in the image.
 
 We recommend L<CPAN::Maker::Bootstrapper> for a project that you will keep.
 It finds the modules that your code uses, checks your code and runs your
-tests. It builds F<.pm> files from F<.pm.in> files, so rename the modules
-first:
+tests.
 
   cpanm CPAN::Maker::Bootstrapper
 
-  find lib -name '*.pm' -exec mv {} {}.in \;
-  cmb --module MyApp::Lambda::Handler --installdir .
+  cmb --module MyApp::Lambda::Handler --import . --project-tarball
+  tar xzf MyApp-Lambda-Handler-cmb.tar.gz --strip-components=1
 
-From now on edit the F<.pm.in> files, and make the tarball with:
+The first command imports your modules into a new project, and puts it in a
+tarball. The second adds that project to this directory.
+
+Each module now has a F<.pm.in> file. Edit those from now on, because the
+F<.pm> files are made from them. Make the tarball for the image with:
 
   make
 

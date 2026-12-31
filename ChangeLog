@@ -1,5 +1,9 @@
 Sun Dec 27 17:04:40 2026  Rob Lauer  <rclauer@gmail.com>
 
+	[1.8.0-26]:
+	* GETTING-STARTED.md: use cmb without overwriting the handler
+	* lib/Amazon/Lambda/Runtime/Builder/Tutorial.pm.in: likewise
+
 	[1.8.0-25]:
 	* share/*.pm.tmpl: version 1.0.0
 	* share/Makefile.mk: error message if there is no tarball

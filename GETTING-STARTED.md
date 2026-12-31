@@ -2152,18 +2152,18 @@ ALRB doesn't:
   *imports* existing code into a distribution and layers on
   development tooling.
 
-To use it with a project that `alr-builder install` created, rename the
-modules first. Bootstrapper builds `.pm` files from `.pm.in` files, and
-those are the files that you edit from then on:
+To use it with a project that `alr-builder install` created, import your
+modules into a new Bootstrapper project, and add that to your directory:
 
 ```
 cpanm CPAN::Maker::Bootstrapper
 
-find lib -name '*.pm' -exec mv {} {}.in \;
-cmb --module HelloLambda::Lambda::Handler --installdir .
+cmb --module HelloLambda::Lambda::Handler --import . --project-tarball
+tar xzf HelloLambda-Lambda-Handler-cmb.tar.gz --strip-components=1
 ```
 
-After that, `make` makes the tarball. Its version is in the file
+Each module now has a `.pm.in` file. Edit those from now on, because the
+`.pm` files are made from them. After that, `make` makes the tarball. Its version is in the file
 `VERSION`. If you want your modules to have the same version, replace
 `1.0.0` in them with `@PACKAGE_VERSION@`.
 
