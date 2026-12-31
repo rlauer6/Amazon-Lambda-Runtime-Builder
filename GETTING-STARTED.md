@@ -385,21 +385,55 @@ Section 7 covers the `lambda.yaml`/`lambda.env` model in full; for now this is e
 ### 4.4 Build a distribution tarball
 
 ALRB deploys a *standard CPAN distribution* — it does not care how you
-produce one. The contract is simple: build a distribution whose
-primary module is your handler class (so
-`HelloLambda::Lambda::Handler` installs as
-`lib/HelloLambda/Lambda/Handler.pm`), and leave the resulting
-`*.tar.gz` in the project directory. ALRB picks up the highest-versioned tarball
-whose name matches the distribution and reads its `META.json` to learn
-the distribution name and the prerequisites to install into the image.
+produce one. It looks in the project directory for a tarball named after
+your handler class, `HelloLambda-Lambda-Handler-VERSION.tar.gz`, and
+uses the highest version. The tarball must have your handler in `lib/`
+and a `META.json`, which tells ALRB which modules to install into the
+image.
 
-Use whatever you already use — `ExtUtils::MakeMaker` and `make dist`,
-`Dist::Zilla`, `Minilla`, or anything else that emits a conventional
-tarball. If you'd like a packaging path that dovetails with ALRB (and
-shares its minimal-dependency lineage), see **Appendix B**.
+Use whatever you already use — `ExtUtils::MakeMaker`, `Dist::Zilla` (with
+its `MetaJSON` plugin), `Minilla`, or anything else that emits a
+conventional tarball. If you don't have a favorite, `ExtUtils::MakeMaker`
+comes with Perl. Create `Makefile.PL`:
 
-Once built, you should have something like `hello-lambda-1.0.0.tar.gz`
-sitting alongside `lambda.yaml`.
+```perl
+use strict;
+use warnings;
+
+use ExtUtils::MakeMaker;
+
+WriteMakefile(
+  NAME         => 'HelloLambda::Lambda::Handler',
+  VERSION_FROM => 'lib/HelloLambda/Lambda/Handler.pm',
+  PREREQ_PM    => { 'Amazon::Lambda::Runtime' => 0 },
+  dist         => { COMPRESS => 'gzip -9f' },
+);
+```
+
+and `MANIFEST`, which lists the files to put in the distribution:
+
+```
+MANIFEST
+Makefile.PL
+lib/HelloLambda/Lambda/Handler.pm
+lib/HelloLambda/Lambda/Handler/Event/EventBridge.pm
+```
+
+Then:
+
+```
+perl Makefile.PL
+make dist
+```
+
+You should have `HelloLambda-Lambda-Handler-1.0.0.tar.gz` sitting
+alongside `lambda.yml`. Make it again whenever you change your code: a
+build doesn't do that for you. If your code uses another module, add it to
+`PREREQ_PM`, and if you add a file, add it to `MANIFEST`.
+
+For a project that you'll keep, we recommend
+`CPAN::Maker::Bootstrapper`. It finds the modules that your code uses for
+you. See **Appendix B**.
 
 ### 4.5 Deploy and invoke
 
@@ -2112,11 +2146,26 @@ ALRB doesn't:
   CPAN tool" from Section 4.4: the thing that produces the artifact
   ALRB consumes.
 - **CPAN::Maker::Bootstrapper** scaffolds a ready-to-build project in
-  one command (`bootstrapper -I . -i . MyApp`): a project `Makefile`,
+  one command: a project `Makefile`,
   a `buildspec.yml` pre-filled from your git config, stub sources,
   supporting makefiles, and an immediate first build. It also
   *imports* existing code into a distribution and layers on
   development tooling.
+
+To use it with a project that `alr-builder install` created, rename the
+modules first. Bootstrapper builds `.pm` files from `.pm.in` files, and
+those are the files that you edit from then on:
+
+```
+cpanm CPAN::Maker::Bootstrapper
+
+find lib -name '*.pm' -exec mv {} {}.in \;
+cmb --module HelloLambda::Lambda::Handler --installdir .
+```
+
+After that, `make` makes the tarball. Its version is in the file
+`VERSION`. If you want your modules to have the same version, replace
+`1.0.0` in them with `@PACKAGE_VERSION@`.
 
 Together they close a clean three-stage loop: **Bootstrapper**
 scaffolds or imports → **CPAN::Maker** builds the tarball → **ALRB**

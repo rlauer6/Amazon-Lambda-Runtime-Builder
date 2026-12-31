@@ -86,7 +86,7 @@ endif
 
 ifneq ($(NEEDS_TARBALL),)
 ifeq ($(DIST_TARBALL),)
-  $(error No tarball named $(DIST_NAME)-VERSION.tar.gz found in $(BUILDER_HOME) - run 'make dist' first, or set DIST_TARBALL)
+  $(error No tarball named $(DIST_NAME)-VERSION.tar.gz found in $(BUILDER_HOME) - make your distribution first, or set DIST_TARBALL)
 endif
 endif
 

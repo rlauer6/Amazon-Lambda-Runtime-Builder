@@ -11,7 +11,7 @@ use URI::Escape qw(uri_unescape);
 
 use parent qw(Amazon::Lambda::Runtime::Event::ALB);
 
-our $VERSION = '@PACKAGE_VERSION@';
+our $VERSION = '1.0.0';
 
 # path => { method => handler }
 our %DISPATCH = ( '@path@' => { GET => \&_health_check }, );

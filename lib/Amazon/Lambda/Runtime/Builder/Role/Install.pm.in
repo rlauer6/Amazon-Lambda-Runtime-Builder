@@ -3,7 +3,7 @@ package Amazon::Lambda::Runtime::Builder::Role::Install;
 use Carp;
 use CLI::Simple::Constants qw(:booleans);
 use CLI::Simple::Utils qw(slurp slurp_json toPascalCase choose);
-use Cwd qw(cwd);
+use Cwd qw(abs_path cwd);
 use Data::Dumper;
 use English qw(-no_match_vars);
 use File::Basename qw(dirname basename);
@@ -74,17 +74,18 @@ END_OF_TEXT
 
   make_path($install_dir);
 
-  my $kept_policies = -e $policy_file && !$self->get_force;
+  # what happened to each file: created, replaced, updated or kept
+  my %files = ( policies => $self->_file_action($policy_file) );
 
-  if ( !$kept_policies ) {
+  if ( $files{policies} ne 'kept' ) {
     $policies->write_policies;
   }
 
-  $self->_install_manifest( $install_dir, $dist_dir );
+  $self->_install_manifest( $install_dir, $dist_dir, \%files );
 
-  $self->_install_project_mk( $install_dir, $dist_dir );
+  $self->_install_project_mk( $install_dir, $dist_dir, \%files );
 
-  my $files = $self->_install_templates(
+  $self->_install_templates(
     parameters => {
       project_name => $project_name,
       module_name  => $module_name,
@@ -98,26 +99,35 @@ END_OF_TEXT
     trigger_type => $trigger_type,
     dist_dir     => $dist_dir,
     streaming    => $self->get_streaming,
+    files        => \%files,
   );
 
-  push @{ $files->{ $kept_policies ? 'kept' : 'created' } }, 'policies';
-
-  $self->_render_install( $files, $install_dir, $module_name, $trigger_type );
+  $self->_render_install( \%files, $install_dir, $module_name, $trigger_type );
 
   return $SUCCESS;
 }
 
 ########################################################################
+sub _file_action {
+########################################################################
+  my ( $self, $file ) = @_;
+
+  return 'created'
+    if !-e $file;
+
+  return $self->get_force ? 'replaced' : 'kept';
+}
+
+########################################################################
 # Creates only the files that the trigger needs. Your files are never
-# overwritten without --force. Returns the names of the files that were
-# created and those that were kept.
+# overwritten without --force.
 ########################################################################
 sub _install_templates {
 ########################################################################
   my ( $self, %args ) = @_;
 
-  my ( $install_dir, $dist_dir, $trigger_type, $project_path, $parameters )
-    = @args{qw(install_dir dist_dir trigger_type project_path parameters)};
+  my ( $install_dir, $dist_dir, $trigger_type, $project_path, $parameters, $files )
+    = @args{qw(install_dir dist_dir trigger_type project_path parameters files)};
 
   my $manifest = $self->get_manifest;
   my $event    = $manifest->{events}->{$trigger_type};
@@ -129,8 +139,6 @@ sub _install_templates {
     event_class    => $event->{class},
     event_constant => $event->{constant},
   );
-
-  my %files = ( created => [], kept => [] );
 
   foreach my $name ( @{ $manifest->{templates} } ) {
     my $tmpl = _fill_template( $name, \%values );
@@ -144,15 +152,10 @@ sub _install_templates {
 
     $file =~ s{/[.]/}{/}xsm;
 
-    # CPAN::Maker::Bootstrapper renames a module to .pm.in
-    if ( -e "$install_dir/$file.in" ) {
-      $file = "$file.in";
-    }
+    $files->{$file} = $self->_file_action("$install_dir/$file");
 
-    if ( -e "$install_dir/$file" && !$self->get_force ) {
-      push @{ $files{kept} }, $file;
-      next;
-    }
+    next
+      if $files->{$file} eq 'kept';
 
     my $content = slurp( sprintf '%s/%s', $dist_dir, basename($tmpl) );
 
@@ -167,15 +170,13 @@ sub _install_templates {
 
     close $fh
       or die "ERROR: could not write $install_dir/$file\n$OS_ERROR\n";
-
-    push @{ $files{created} }, $file;
   }
 
-  return \%files;
+  return;
 }
 
 ########################################################################
-# Names we don't know, like the package version, are for someone else
+# Names we don't know are left as they are
 ########################################################################
 sub _fill_template {
 ########################################################################
@@ -187,29 +188,61 @@ sub _fill_template {
 }
 
 ########################################################################
+# Show every file, and what happened to those that were already there
+########################################################################
+sub _render_tree {
+########################################################################
+  my ( $files, $prefix, $dir ) = @_;
+
+  my %names;
+
+  foreach my $file ( grep { index( $_, $dir ) == 0 } keys %{$files} ) {
+    my ( $name, $below ) = split m{/}xsm, substr( $file, length $dir ), 2;
+
+    $names{$name} = defined $below ? undef : $files->{$file};
+  }
+
+  my @names = sort keys %names;
+
+  foreach my $name (@names) {
+    my $last   = $name eq $names[-1];
+    my $action = $names{$name};
+
+    printf "%s%s %s%s\n", $prefix, $last ? '`--' : '|--', $name, $action && $action ne 'created' ? " ($action)" : q{};
+
+    if ( !$action ) {
+      _render_tree( $files, $prefix . ( $last ? q{    } : q{|   } ), "$dir$name/" );
+    }
+  }
+
+  return;
+}
+
+########################################################################
 sub _render_install {
 ########################################################################
   my ( $self, $files, $install_dir, $module_name, $trigger_type ) = @_;
 
   my $event = $self->get_manifest->{events}->{$trigger_type};
 
-  my ( $created, $kept ) = @{$files}{qw(created kept)};
+  printf "%s\n", basename( abs_path($install_dir) );
 
-  foreach my $list ( [ Created => $created ], [ 'Kept (use --force to replace)' => $kept ] ) {
-    my ( $title, $names ) = @{$list};
+  _render_tree( $files, q{}, q{} );
 
-    next
-      if !@{$names};
+  print "\n";
 
-    printf "%s\n%s\n", $title, join q{}, map {"  $_\n"} sort @{$names};
+  my @kept = grep { $files->{$_} eq 'kept' && $_ ne 'project.mk' } keys %{$files};
+
+  if (@kept) {
+    print "Use --force to replace the files that were kept, except for project.mk.\n\n";
   }
 
   my $class = $event->{class};
 
-  my ($event_file) = grep {m{/Event/${class}[.]pm}xsm} @{$created}, @{$kept};
+  my ($event_file) = grep {m{/Event/${class}[.]pm\z}xsm} keys %{$files};
 
   # A second trigger for a project: we don't edit your files
-  if ( my ($handler) = grep {/Handler[.]pm/xsm} @{$kept} ) {
+  if ( my ($handler) = grep {/Handler[.]pm\z/xsm} @kept ) {
     printf "To handle %s events too, add this to %s if it isn't there:\n\n", $trigger_type, $handler;
     printf "  __PACKAGE__->register_event_handler( \$%s => '%s::Event::%s' );\n\n", $event->{constant}, $module_name, $class;
     print "lambda.yml has one trigger. The builder won't create another one for you.\n\n";
@@ -220,7 +253,9 @@ sub _render_install {
   print "Next\n";
   print "  1. Review the trigger in lambda.yml\n";
   printf "  2. Put your code in %s in %s\n", $event->{method}, $event_file;
-  print "  3. Enable any AWS permissions that it needs in policies\n\n";
+  print "  3. Enable any AWS permissions that it needs in policies\n";
+  printf "  4. Make your distribution, %s-VERSION.tar.gz\n", $module_name =~ s/::/-/xsmgr;
+  print "  5. Run alr-builder build\n\n";
 
   return;
 }
@@ -279,7 +314,9 @@ sub _normalize_project_name {
 ########################################################################
 sub _install_project_mk {
 ########################################################################
-  my ( $self, $install_dir, $dist_dir ) = @_;
+  my ( $self, $install_dir, $dist_dir, $files ) = @_;
+
+  $files->{'project.mk'} = 'kept';
 
   # update or install project.mk with builder stub
   if ( !-e "$install_dir/project.mk" ) {
@@ -287,6 +324,8 @@ sub _install_project_mk {
 
     copy( $src, "$install_dir/project.mk" )
       or $self->get_logger->warn("WARNING: could not copy builder.stub to $install_dir/project.mk\n");
+
+    $files->{'project.mk'} = 'created';
   }
   else {
     my $project_mk_src = slurp("$install_dir/project.mk");
@@ -317,6 +356,8 @@ sub _install_project_mk {
       print {$fh} $project_mk_src;
 
       close $fh;
+
+      $files->{'project.mk'} = 'updated';
     }
   }
 
@@ -326,7 +367,7 @@ sub _install_project_mk {
 ########################################################################
 sub _install_manifest {
 ########################################################################
-  my ( $self, $install_dir, $dist_dir ) = @_;
+  my ( $self, $install_dir, $dist_dir, $files ) = @_;
 
   my $manifest_files = $self->get_manifest->{files};
 
@@ -342,8 +383,11 @@ sub _install_manifest {
       make_path("$install_dir/$dir");
     }
 
+    $files->{$dest} = -e "$install_dir/$dest" ? 'replaced' : 'created';
+
     if ( -e "$install_dir/$dest" ) {
       if ( $overwrite eq 'never' ) {
+        $files->{$dest} = 'kept';
         $self->get_logger->warn("$dest exists - leaving as-is (customized template)");
         next;
       }

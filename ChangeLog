@@ -1,5 +1,23 @@
 Sun Dec 27 17:04:40 2026  Rob Lauer  <rclauer@gmail.com>
 
+	[1.8.0-25]:
+	* share/*.pm.tmpl: version 1.0.0
+	* share/Makefile.mk: error message if there is no tarball
+	* GETTING-STARTED.md: how to make the distribution
+
+	[code]:
+	* lib/Amazon/Lambda/Runtime/Builder/Role/Install.pm.in
+	(_file_action, _render_tree): new
+	(_render_install): show every file as a tree
+	(_install_templates): always write .pm files
+	(_install_manifest, _install_project_mk): report what was done
+	* lib/Amazon/Lambda/Runtime/Builder.pm.in: pod
+	* lib/Amazon/Lambda/Runtime/Builder/Tutorial.pm.in: likewise
+
+	[tests]:
+	* t/distribution.t: new
+	* t/install.t: version, tree
+
 	[1.8.0-24]:
 	* GETTING-STARTED.md
 	- use alr-builder for every command

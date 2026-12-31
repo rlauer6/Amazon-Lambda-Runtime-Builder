@@ -91,6 +91,16 @@ sub read_file {
 }
 
 ########################################################################
+sub tree {
+########################################################################
+  my ($output) = @_;
+
+  my ($tree) = $output =~ /^([\w-]+\n[|`]--.*?\n)\n/xsm;
+
+  return $tree;
+}
+
+########################################################################
 sub append {
 ########################################################################
   my ( $file, $text ) = @_;
@@ -158,6 +168,7 @@ foreach my $type ( sort keys %EVENTS ) {
     my $output = install( "y\n", 'install', $app, $type );
 
     like( $output, qr/^rc=0$/xsm, 'installed' ) or diag $output;
+    is( scalar( () = tree($output) =~ /[.](?:pm|yml|builder|mk)$|\spolicies$/xsmg ), 6, 'shows them all, as new' ) or diag $output;
 
     is_deeply(
       files($root),
@@ -171,7 +182,9 @@ foreach my $type ( sort keys %EVENTS ) {
     );
 
     foreach my $file ( grep {/[.](?:pm|yml)\z/xsm} @{ files($root) } ) {
-      my @left = grep { $_ ne '@PACKAGE_VERSION@' } read_file("$root/$file") =~ /([@]\w+[@])/xsmg;
+      unlike( read_file("$root/$file"), qr/^our\s\$VERSION\s=\s(?!'1[.]0[.]0';)/xsm, "$file has a version that any tool can use" );
+
+      my @left = read_file("$root/$file") =~ /([@]\w+[@])/xsmg;
       is_deeply( \@left, [], "$file is filled in" );
     }
 
@@ -234,10 +247,7 @@ subtest 'your files are safe' => sub {
 
   install( "y\n", qw(install Safe s3-direct) );
 
-  # as CPAN::Maker::Bootstrapper leaves it
-  rename "$root/lib/Safe/Lambda/Handler.pm", "$root/lib/Safe/Lambda/Handler.pm.in";
-
-  my @mine = qw(lambda.yml policies lib/Safe/Lambda/Handler.pm.in lib/Safe/Lambda/Handler/Event/S3.pm project.mk);
+  my @mine = qw(lambda.yml policies lib/Safe/Lambda/Handler.pm lib/Safe/Lambda/Handler/Event/S3.pm project.mk);
 
   foreach my $file (@mine) {
     append( "$root/$file", "# mine\n" );
@@ -249,12 +259,30 @@ subtest 'your files are safe' => sub {
     like( read_file("$root/$file"), qr/^[#]\smine$/xsm, "$file is not replaced" );
   }
 
-  ok( !-e "$root/lib/Safe/Lambda/Handler.pm",         'no second handler beside the .pm.in' );
   ok( -e "$root/lib/Safe/Lambda/Handler/Event/SQS.pm", 'the new event class is added' );
   like( $output, qr/register_event_handler\(\s\$EVENT_SQS\s=>\s'Safe::Lambda::Handler::Event::SQS'\s\);/xsm, 'line to add' );
 
-  install( q{}, qw(--force install Safe sqs) );
-  unlike( read_file("$root/lib/Safe/Lambda/Handler.pm.in"), qr/^[#]\smine$/xsm, '--force replaces them' );
+  is( tree($output), <<'END_OF_TREE', 'every file is shown' );
+Safe-Lambda-Handler
+|-- Makefile.builder (replaced)
+|-- lambda.yml (kept)
+|-- lib
+|   `-- Safe
+|       `-- Lambda
+|           |-- Handler
+|           |   `-- Event
+|           |       `-- SQS.pm
+|           `-- Handler.pm (kept)
+|-- policies (kept)
+`-- project.mk (kept)
+END_OF_TREE
+
+  like( $output, qr/^Use\s--force/xsm, 'how to replace them' );
+
+  $output = install( q{}, qw(--force install Safe sqs) );
+  like( tree($output), qr/--\sHandler[.]pm\s[(]replaced[)]$/xsm, 'shows what was replaced' );
+  unlike( $output, qr/^Use\s--force/xsm, 'nothing to replace' );
+  unlike( read_file("$root/lib/Safe/Lambda/Handler.pm"), qr/^[#]\smine$/xsm, '--force replaces them' );
   is( YAML::Tiny->read("$root/lambda.yml")->[0]->{trigger}->{type}, 'sqs', 'and changes the trigger' );
 
   done_testing;

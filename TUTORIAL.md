@@ -48,20 +48,71 @@ name, memory, timeout, or region to suit your needs.
 
 ## Step 2 - Turn it into a CPAN distribution
 
-The builder installs your handler into the Lambda image as a normal
-Perl distribution, so before it can build the image your project needs
-to produce a distribution tarball. Any tool that produces a distribution
-tarball will do; we recommend [CPAN::Maker::Bootstrapper](https://metacpan.org/pod/CPAN%3A%3AMaker%3A%3ABootstrapper), which is
-built for exactly this:
+The builder installs your handler into the Lambda image as a normal Perl
+distribution. It needs a file named
+`MyApp-Lambda-Handler-_VERSION_.tar.gz` in the project directory, with your
+handler in `lib/` and a `META.json` that lists the modules it needs. Any
+tool that makes one will do. Here are two.
+
+### With ExtUtils::MakeMaker
+
+It comes with Perl. Create `Makefile.PL`:
+
+    use strict;
+    use warnings;
+
+    use ExtUtils::MakeMaker;
+
+    WriteMakefile(
+      NAME         => 'MyApp::Lambda::Handler',
+      VERSION_FROM => 'lib/MyApp/Lambda/Handler.pm',
+      PREREQ_PM    => {
+        'Amazon::Credentials'     => 0,
+        'Amazon::Lambda::Runtime' => 0,
+        'Amazon::S3::Lite'        => 0,
+      },
+      dist => { COMPRESS => 'gzip -9f' },
+    );
+
+and `MANIFEST`, which lists the files to put in the distribution:
+
+    MANIFEST
+    Makefile.PL
+    lib/MyApp/Lambda/Handler.pm
+    lib/MyApp/Lambda/Handler/Event/S3.pm
+
+If your code uses another module, add it to `PREREQ_PM`. If you add a file,
+add it to `MANIFEST`. Otherwise it won't be in the image. Don't let
+`make manifest` write that file for you: it would also add files such as
+`lambda-handler.env`, which may have secrets in it.
+
+This makes the tarball:
+
+    perl Makefile.PL
+    make dist
+
+`perl Makefile.PL` warns about modules that aren't installed on your
+computer. That's fine, because they will be installed in the image.
+
+### With CPAN::Maker::Bootstrapper
+
+We recommend [CPAN::Maker::Bootstrapper](https://metacpan.org/pod/CPAN%3A%3AMaker%3A%3ABootstrapper) for a project that you will keep.
+It finds the modules that your code uses, checks your code and runs your
+tests. It builds `.pm` files from `.pm.in` files, so rename the modules
+first:
 
     cpanm CPAN::Maker::Bootstrapper
-    cmb -I . -i .
 
-When it finishes you'll have a `MyApp-Lambda-Handler-1.0.0.tar.gz` in
-the current directory. That tarball - however you choose to produce it - is
-what the image is built from. From now on, editing your handler and
-rebuilding regenerates it automatically; you won't run the
-bootstrapper again.
+    find lib -name '*.pm' -exec mv {} {}.in \;
+    cmb --module MyApp::Lambda::Handler --installdir .
+
+From now on edit the `.pm.in` files, and make the tarball with:
+
+    make
+
+The version of the distribution is in the file `VERSION`. If you want your
+modules to have the same version, replace `1.0.0` in them with
+`@PACKAGE_VERSION@`.
 
 ## Step 3 - Write the handler
 
@@ -207,7 +258,11 @@ If nothing shows up as missing, you're ready to build.
 
 ## Step 6 - Build and deploy
 
-One command takes you from source to a live function:
+First make the tarball, so that it has the handler you wrote in Step 3:
+
+    perl Makefile.PL && make dist     # or, with CPAN::Maker::Bootstrapper: make
+
+Then one command takes you from the tarball to a live function:
 
     CREATE_BUCKET=true alr-builder build
 
@@ -254,10 +309,13 @@ file in, handler runs, log out.
 ## Step 8 - Iterate
 
 There's no separate update command. Change your handler - add a field to the
-log line, read a new value from `lambda-handler.env` - and run the same build
-again:
+log line, read a new value from `lambda-handler.env` - and do the same again:
 
+    perl Makefile.PL && make dist     # or, with CPAN::Maker::Bootstrapper: make
     alr-builder build
+
+A build doesn't make the tarball for you. If you forget to, the function keeps
+the code it has.
 
 It rebuilds only what changed and updates the deployed function in place. Drop
 another file in the bucket and you'll see your new behavior in the logs.
