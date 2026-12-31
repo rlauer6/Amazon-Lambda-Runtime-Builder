@@ -282,6 +282,30 @@ subtest 'read the file from S3' => sub {
 };
 
 ########################################################################
+subtest 'ALB query' => sub {
+########################################################################
+  plan skip_all => 'needs Amazon::Lambda::Runtime'
+    if !$HAVE_RUNTIME;
+
+  install( "y\n", qw(install Query alb) );
+
+  require "$dir/Query-Lambda-Handler/lib/Query/Lambda/Handler/Event/ALB.pm";
+
+  my $params = sub { return Query::Lambda::Handler::Event::ALB::_query_params( {@_} ); };
+
+  is_deeply(
+    $params->( queryStringParameters => { 'caf%C3%A9' => '%E2%98%BA+a%2Bb', plain => 'x', empty => undef } ),
+    { "caf\x{e9}" => "\x{263a} a+b", plain => 'x', empty => q{} },
+    'decoded as UTF-8'
+  );
+
+  is_deeply( $params->( multiValueQueryStringParameters => { a => [qw(1 %C3%A9)] } ), { a => "\x{e9}" }, 'the last value' );
+  is_deeply( $params->(), {}, 'none' );
+
+  done_testing;
+};
+
+########################################################################
 subtest 'your files are safe' => sub {
 ########################################################################
   my $root = "$dir/Safe-Lambda-Handler";

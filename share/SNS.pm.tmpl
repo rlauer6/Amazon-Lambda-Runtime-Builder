@@ -20,6 +20,7 @@ sub on_notification {
 
   $logger->info('handling SNS event');
 
+  # Logs all of the data. Remove this if it may be private.
   $logger->info(
     Dumper(
       [ message => $message,

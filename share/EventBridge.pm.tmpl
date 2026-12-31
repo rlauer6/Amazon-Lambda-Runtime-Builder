@@ -20,6 +20,7 @@ sub on_event {
 
   $logger->info('handling EventBridge event');
 
+  # Logs all of the data. Remove this if it may be private.
   $logger->info(
     Dumper(
       [ detail_type => $detail_type,

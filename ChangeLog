@@ -1,4 +1,13 @@
-Thu Dec 31 15:13:46 2026  Rob Lauer  <rclauer@gmail.com>
+Thu Dec 31 15:22:04 2026  Rob Lauer  <rclauer@gmail.com>
+
+	[1.8.0-34]:
+	* share/ALB.pm.tmpl
+	(_query_params): decode as UTF-8
+	* share/EventBridge.pm.tmpl, share/SNS.pm.tmpl, share/SQS.pm.tmpl
+	- comment, the data may be private
+
+	[tests]:
+	* t/install.t: ALB query
 
 	[1.8.0-33]:
 	* .gitignore: remove cpanfile.darkpan

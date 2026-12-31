@@ -5,6 +5,7 @@ package @module_name@::Event::ALB;
 use strict;
 use warnings;
 
+use Amazon::Lambda::Runtime::Util qw(from_utf8);
 use HTTP::Status qw(:constants status_message);
 use JSON::PP qw(encode_json);
 use URI::Escape qw(uri_unescape);
@@ -62,11 +63,12 @@ sub _query_params {
 
   my %params;
 
-  # an ALB does not decode the names or the values
+  # An ALB does not decode the names or the values. Escapes are bytes, so
+  # decode the text after they are replaced.
   foreach my $name ( keys %query ) {
     my ( $key, $value ) = map { tr/+/ /r } $name, $query{$name} // q{};
 
-    $params{ uri_unescape($key) } = uri_unescape($value);
+    $params{ from_utf8( uri_unescape($key) ) } = from_utf8( uri_unescape($value) );
   }
 
   return \%params;

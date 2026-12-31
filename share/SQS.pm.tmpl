@@ -20,6 +20,7 @@ sub on_message {
 
   $logger->info('handling SQS event');
 
+  # Logs all of the data. Remove this if it may be private.
   $logger->info( Dumper( [ body => $body, sqs_record => $sqs_record ] ) );
 
   # If the message is from S3, $body->{Records} has the S3 events. Use
