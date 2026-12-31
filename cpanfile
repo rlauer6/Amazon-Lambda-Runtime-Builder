@@ -23,6 +23,7 @@ requires "Data::UUID", "1.227";
 requires "File::ShareDir", "1.118";
 requires "File::Which", "1.27";
 requires "JSON", "4.10";
+requires "JSON", "4.12";
 requires "Readonly", "2.05";
 requires "Role::Tiny", "2.002004";
 requires "URI::Escape", "5.34";

@@ -1108,7 +1108,8 @@ trigger:
   type: alb
   listener_arn: arn:aws:elasticloadbalancing:...:listener/app/...  # required
   path: /report                  # default /build
-  priority: 10                   # listener-rule priority; default 10
+  host: app.example.com          # optional; default any host
+  priority: 10                   # listener-rule priority; default 999
 ```
 
 The pipeline grants the load balancer permission to invoke the
@@ -2064,6 +2065,7 @@ every type.
 | `trigger.topic_name` | `TOPIC_NAME` | — | ✔ | sns |
 | `trigger.listener_arn` | `LISTENER_ARN` | — | ✔ | alb |
 | `trigger.path` | `ALB_PATH` | `/build` | | alb |
+| `trigger.host` | `ALB_HOST` | — | | alb |
 | `trigger.priority` | `RULE_PRIORITY` | `999` | | alb |
 
 † `concurrency` is currently applied only by the `sqs` and `s3-sqs` pipelines (§12.5).

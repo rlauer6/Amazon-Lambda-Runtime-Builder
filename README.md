@@ -406,8 +406,8 @@ resources that would remain after a teardown (see ["Resources that
 remain"](#resources-that-remain)). Run it from the project directory after a build, because most of
 what it shows was saved by the build.
 
-Supports the `sqs`, `s3-sqs`, `s3-direct` and `ses-s3` triggers. With
-`--json` it prints only the deployment.
+The state of an EventBridge rule comes from AWS, because you can disable the
+rule without a build. With `--json` it prints only the deployment.
 
 # OPTIONS
 
@@ -586,8 +586,7 @@ The number of files and how long they are kept come from the bucket, not from
 record is shown only if no other SES rule accepts mail for the domain. If
 something can't be read, the list says so and the teardown still succeeds.
 
-`show-deployment` shows the same list for the `s3-direct`, `s3-sqs` and
-`ses-s3` triggers before you tear anything down.
+`show-deployment` shows the same list before you tear anything down.
 
 ## Receiving mail
 
@@ -768,6 +767,7 @@ Trigger-specific `trigger:` keys, by `type`:
       type: alb
       listener_arn: ...    # existing listener ARN (LISTENER_ARN) - required
       path: ...            # path regex to route (ALB_PATH; default /build)
+      host: ...            # only for this host name (ALB_HOST)
       priority: ...        # listener-rule priority (RULE_PRIORITY; default 999)
 
 `priority` defaults to `999` so that, on a shared ALB, this path-only rule

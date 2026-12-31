@@ -1,4 +1,21 @@
-Thu Dec 31 13:52:42 2026  Rob Lauer  <rclauer@gmail.com>
+Thu Dec 31 14:27:28 2026  Rob Lauer  <rclauer@gmail.com>
+
+	[1.8.0-32]:
+	* GETTING-STARTED.md: trigger.host, default priority of an ALB rule
+	* README.md: generated
+	* share/lambda-mapping.yml: +trigger.host (ALB_HOST)
+
+	[code]:
+	* lib/Amazon/Lambda/Runtime/Builder.pm.in: pod, +Role::Events
+	(_get_eventbridge_deployment, _render_eventbridge_deployment): new
+	(_get_sns_deployment, _render_sns_deployment): new
+	(_get_alb_deployment, _render_alb_deployment): new
+	(_get_deployment, _render_deployment): use them
+	* lib/Amazon/Lambda/Runtime/Builder/Role/Events.pm.in
+	(_events): use the project's region
+
+	[tests]:
+	* t/show-deployment.t: new
 
 	[1.8.0-31]:
 	* GETTING-STARTED.md: names of files in S3 events, invoke

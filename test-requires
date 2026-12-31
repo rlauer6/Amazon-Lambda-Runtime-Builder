@@ -3,4 +3,5 @@ Amazon::Credentials 2.0.0
 Amazon::S3::Lite 1.5.0
 File::ShareDir 1.118
 File::Which 1.27
+JSON 4.12
 YAML::Tiny 1.76

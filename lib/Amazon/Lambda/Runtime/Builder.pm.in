@@ -25,6 +25,7 @@ use Role::Tiny::With;
 
 with 'Amazon::Lambda::Runtime::Builder::Role::CheckDeps';
 with 'Amazon::Lambda::Runtime::Builder::Role::Config';
+with 'Amazon::Lambda::Runtime::Builder::Role::Events';
 with 'Amazon::Lambda::Runtime::Builder::Role::Install';
 with 'Amazon::Lambda::Runtime::Builder::Role::Remaining';
 with 'Amazon::Lambda::Runtime::Builder::Role::Route53';
@@ -332,6 +333,9 @@ sub _get_deployment {
     's3-sqs'    => \&_get_s3_sqs_deployment,
     's3-direct' => \&_get_s3_direct_deployment,
     'ses-s3'    => \&_get_ses_s3_deployment,
+    eventbridge => \&_get_eventbridge_deployment,
+    sns         => \&_get_sns_deployment,
+    alb         => \&_get_alb_deployment,
   );
 
   die "ERROR: show-deployment does not yet support trigger type $trigger_type\n"
@@ -644,6 +648,133 @@ sub _render_s3_direct_deployment {
 }
 
 ########################################################################
+# The rule can be disabled or deleted without a build, so ask AWS.
+########################################################################
+sub _get_eventbridge_deployment {
+########################################################################
+  my ($self) = @_;
+
+  my $name = $ENV{RULE_NAME} || "$ENV{FUNCTION_NAME}-rule";
+
+  my $rule = eval { return $self->_events->DescribeRule( { Name => $name } ); };
+  my $err  = $EVAL_ERROR;
+
+  my $state = choose {
+    return $rule->{State}
+      if $rule;
+
+    return 'DELETED'
+      if $err =~ /ResourceNotFound|ERROR[(]404[)]/xsm;
+
+    return;
+  };
+
+  return {
+    type => 'eventbridge',
+
+    rule => {
+      name     => $name,
+      arn      => $rule ? $rule->{Arn}                : undef,
+      schedule => $rule ? $rule->{ScheduleExpression} : $ENV{SCHEDULE_EXPRESSION},
+      state    => $state,
+      $state ? () : ( error => _error_summary($err) ),
+    },
+  };
+}
+
+########################################################################
+sub _render_eventbridge_deployment {
+########################################################################
+  my ( $self, $trigger ) = @_;
+
+  my $rule  = $trigger->{rule};
+  my $state = $rule->{state} // "not checked: $rule->{error}";
+
+  printf "\nEventBridge -> Lambda\n";
+  printf "  Rule:         %s\n", $rule->{name};
+  printf "  Schedule:     %s\n", $rule->{schedule} // q{-};
+  printf "  State:        %s\n", $state;
+
+  if ( $state eq 'DISABLED' ) {
+    printf "                To enable it: alr-builder run enable-eventbridge-rule\n";
+  }
+
+  return;
+}
+
+########################################################################
+sub _get_sns_deployment {
+########################################################################
+  my ( $self, $cache_dir ) = @_;
+
+  my $cache = $self->_load_from_cache( $cache_dir, [qw(sns-topic text lambda-sns-trigger json)] );
+
+  return {
+    type         => 'sns',
+    topic        => { name => $ENV{TOPIC_NAME}, arn => $cache->{'sns-topic'} },
+    subscription => { arn  => $cache->{'lambda-sns-trigger'}->{SubscriptionArn} },
+  };
+}
+
+########################################################################
+sub _render_sns_deployment {
+########################################################################
+  my ( $self, $trigger ) = @_;
+
+  printf "\nSNS -> Lambda\n";
+  printf "  Topic:        %s\n", $trigger->{topic}->{name};
+  printf "  Topic ARN:    %s\n", $trigger->{topic}->{arn};
+  printf "  Subscription: %s\n", $trigger->{subscription}->{arn} // q{-};
+
+  return;
+}
+
+########################################################################
+sub _get_alb_deployment {
+########################################################################
+  my ( $self, $cache_dir ) = @_;
+
+  my $cache = $self->_load_from_cache( $cache_dir, [qw(alb-listener-rule json alb-target-group json)] );
+  my $rule  = $cache->{'alb-listener-rule'};
+
+  my %conditions = map { $_->{Field} => $_ } @{ $rule->{Conditions} // [] };
+
+  my $path = $conditions{'path-pattern'}->{PathPatternConfig} // {};
+  my $host = $conditions{'host-header'}->{HostHeaderConfig}   // {};
+
+  return {
+    type         => 'alb',
+    listener     => { arn => $ENV{LISTENER_ARN} },
+    target_group => { arn => $cache->{'alb-target-group'}->{TargetGroupArn} },
+
+    rule => {
+      arn      => $rule->{RuleArn},
+      priority => $rule->{Priority}    // $ENV{RULE_PRIORITY},
+      paths    => $path->{RegexValues} // $path->{Values} // [],
+      hosts    => $host->{Values}      // [],
+    },
+  };
+}
+
+########################################################################
+sub _render_alb_deployment {
+########################################################################
+  my ( $self, $trigger ) = @_;
+
+  my $rule = $trigger->{rule};
+
+  printf "\nALB -> Lambda\n";
+  printf "  Path:         %s\n", join( q{, }, @{ $rule->{paths} } ) || 'any';
+  printf "  Host:         %s\n", join( q{, }, @{ $rule->{hosts} } ) || 'any';
+  printf "  Priority:     %s\n", $rule->{priority}           // q{-};
+  printf "  Listener:     %s\n", $trigger->{listener}->{arn} // q{-};
+  printf "  Rule:         %s\n", $rule->{arn};
+  printf "  Target group: %s\n", $trigger->{target_group}->{arn};
+
+  return;
+}
+
+########################################################################
 sub _render_deployment {
 ########################################################################
   my ( $self, $deployment ) = @_;
@@ -684,6 +815,9 @@ sub _render_deployment {
     's3-sqs'    => \&_render_s3_sqs_deployment,
     's3-direct' => \&_render_s3_direct_deployment,
     'ses-s3'    => \&_render_ses_s3_deployment,
+    eventbridge => \&_render_eventbridge_deployment,
+    sns         => \&_render_sns_deployment,
+    alb         => \&_render_alb_deployment,
   );
 
   die sprintf "ERROR: unsupported type %s\n", $trigger->{type}
@@ -1566,8 +1700,8 @@ resources that would remain after a teardown (see L</Resources that
 remain>). Run it from the project directory after a build, because most of
 what it shows was saved by the build.
 
-Supports the C<sqs>, C<s3-sqs>, C<s3-direct> and C<ses-s3> triggers. With
-C<--json> it prints only the deployment.
+The state of an EventBridge rule comes from AWS, because you can disable the
+rule without a build. With C<--json> it prints only the deployment.
 
 =head1 OPTIONS
 
@@ -1767,8 +1901,7 @@ C<lambda.yml>. Counting stops at 10,000 files. The command to delete the MX
 record is shown only if no other SES rule accepts mail for the domain. If
 something can't be read, the list says so and the teardown still succeeds.
 
-C<show-deployment> shows the same list for the C<s3-direct>, C<s3-sqs> and
-C<ses-s3> triggers before you tear anything down.
+C<show-deployment> shows the same list before you tear anything down.
 
 =head2 Receiving mail
 
@@ -1949,6 +2082,7 @@ Trigger-specific C<trigger:> keys, by C<type>:
     type: alb
     listener_arn: ...    # existing listener ARN (LISTENER_ARN) - required
     path: ...            # path regex to route (ALB_PATH; default /build)
+    host: ...            # only for this host name (ALB_HOST)
     priority: ...        # listener-rule priority (RULE_PRIORITY; default 999)
 
 C<priority> defaults to C<999> so that, on a shared ALB, this path-only rule

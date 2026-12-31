@@ -23,7 +23,10 @@ use Role::Tiny;
 
     require Amazon::API::EventBridge;
 
-    $events = Amazon::API::EventBridge->new( log_level => $self->get_log_level );
+    $events = Amazon::API::EventBridge->new(
+      log_level => $self->get_log_level,
+      region    => $self->get_region,
+    );
 
     return $events;
   }

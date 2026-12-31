@@ -209,6 +209,11 @@ mapping:
     applies_to:
       - alb
 
+  - yaml: trigger.host
+    env: ALB_HOST
+    applies_to:
+      - alb
+
   - yaml: trigger.priority
     env: RULE_PRIORITY
     default: 999
