@@ -2152,20 +2152,25 @@ ALRB doesn't:
   *imports* existing code into a distribution and layers on
   development tooling.
 
-To use it with a project that `alr-builder install` created, import your
-modules into a new Bootstrapper project, and add that to your directory:
+To use it with a project that `alr-builder install` created, turn the
+directory into a Bootstrapper project (version 2.6.8 or later):
 
 ```
-cpanm CPAN::Maker::Bootstrapper
+cpanm App::cpm CPAN::Maker::Bootstrapper
 
-cmb --module HelloLambda::Lambda::Handler --import . --project-tarball
-tar xzf HelloLambda-Lambda-Handler-cmb.tar.gz --strip-components=1
+cmb --module HelloLambda::Lambda::Handler --import . --installdir .
 ```
 
-Each module now has a `.pm.in` file. Edit those from now on, because the
-`.pm` files are made from them. After that, `make` makes the tarball. Its version is in the file
-`VERSION`. If you want your modules to have the same version, replace
-`1.0.0` in them with `@PACKAGE_VERSION@`.
+`cmb` never replaces your files unless you use `--force`. If you made a
+`Makefile.PL` as in Section 4.4, add `--force` to replace the `Makefile`
+and the tarball that came from it.
+
+Each module is now a `.pm.in` file. Edit those from now on, because the
+`.pm` files are made from them. After that, `make` makes the tarball. It
+uses `cpm` to install the modules that your code needs in `local/`, so
+that it can check your code. The version is in the file `VERSION`. If you
+want your modules to have the same version, replace `1.0.0` in them with
+`@PACKAGE_VERSION@`.
 
 Together they close a clean three-stage loop: **Bootstrapper**
 scaffolds or imports → **CPAN::Maker** builds the tarball → **ALRB**

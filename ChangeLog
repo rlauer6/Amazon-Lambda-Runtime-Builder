@@ -1,3 +1,16 @@
+Thu Dec 31 10:34:45 2026  Rob Lauer  <rclauer@gmail.com>
+
+	[1.8.0-27]:
+	* GETTING-STARTED.md
+	- use cmb --import . --installdir ., install App::cpm
+	* lib/Amazon/Lambda/Runtime/Builder/Tutorial.pm.in: likewise
+
+	[build system]: updated by CPAN::Maker::Bootstrapper
+	* .includes/builder.mk
+	* .includes/perl.mk
+	* .includes/update.mk
+	* Makefile
+
 Sun Dec 27 17:04:40 2026  Rob Lauer  <rclauer@gmail.com>
 
 	[1.8.0-26]:

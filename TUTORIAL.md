@@ -100,18 +100,22 @@ We recommend [CPAN::Maker::Bootstrapper](https://metacpan.org/pod/CPAN%3A%3AMake
 It finds the modules that your code uses, checks your code and runs your
 tests.
 
-    cpanm CPAN::Maker::Bootstrapper
+    cpanm App::cpm CPAN::Maker::Bootstrapper
 
-    cmb --module MyApp::Lambda::Handler --import . --project-tarball
-    tar xzf MyApp-Lambda-Handler-cmb.tar.gz --strip-components=1
+    cmb --module MyApp::Lambda::Handler --import . --installdir .
 
-The first command imports your modules into a new project, and puts it in a
-tarball. The second adds that project to this directory.
+You need version 2.6.8 or later. This turns the directory into a
+Bootstrapper project, and makes the first tarball. `cmb` never replaces your
+files unless you use `--force`. If you tried [ExtUtils::MakeMaker](https://metacpan.org/pod/ExtUtils%3A%3AMakeMaker) first,
+add `--force` to replace the `Makefile` and the tarball that it made.
 
-Each module now has a `.pm.in` file. Edit those from now on, because the
+Each module is now a `.pm.in` file. Edit those from now on, because the
 `.pm` files are made from them. Make the tarball for the image with:
 
     make
+
+`make` uses `cpm` to install the modules that your code needs in `local/`,
+so that it can check your code.
 
 The version of the distribution is in the file `VERSION`. If you want your
 modules to have the same version, replace `1.0.0` in them with
