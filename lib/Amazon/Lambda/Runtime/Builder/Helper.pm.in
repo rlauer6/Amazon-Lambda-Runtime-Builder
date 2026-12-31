@@ -30,6 +30,7 @@ with 'Amazon::Lambda::Runtime::Builder::Role::STS';
 
 use Readonly;
 Readonly::Scalar our $DEFAULT_REGION => 'us-east-1';
+Readonly::Scalar our $OUTPUT_SIZE    => 1024;
 Readonly::Array our @DRYRUN_COMMANDS => qw(create-queue create-topic publish subscribe);
 
 __PACKAGE__->use_log4perl( level => 'info' );
@@ -355,6 +356,41 @@ sub cmd_report_step {
 }
 
 ########################################################################
+# Everything but the progress goes to the build log, so what a recipe has
+# to show also goes to alr-builder, as it arrives. There a line is a
+# message, so a newline in the output is encoded.
+########################################################################
+sub cmd_report_output {
+########################################################################
+  my ($self) = @_;
+
+  my $status_fh;
+
+  if ( defined $ENV{ALR_STATUS_FD} ) {
+    open $status_fh, '>&=', $ENV{ALR_STATUS_FD}
+      or die "ERROR: could not write to the status channel: $OS_ERROR\n";
+
+    $status_fh->autoflush($TRUE);
+  }
+
+  binmode STDIN;
+  binmode STDOUT;
+  STDOUT->autoflush($TRUE);
+
+  while ( sysread STDIN, my $output, $OUTPUT_SIZE ) {
+    print {*STDOUT} $output;
+
+    next
+      if !$status_fh;
+
+    $output =~ s/([%\n])/sprintf '%%%02X', ord $1/xsmge;
+    print {$status_fh} "output $output\n";
+  }
+
+  return $SUCCESS;
+}
+
+########################################################################
 sub cmd_get_meta {
 ########################################################################
   my ($self) = @_;
@@ -592,6 +628,7 @@ sub main {
     'remove-targets'                   => \&cmd_eventbridge_remove_targets,
     'remove-bucket-notification'       => \&cmd_s3_remove_bucket_notification_configuration,
     'remove-permission'                => \&cmd_lambda_remove_permission,
+    'report-output'                    => \&cmd_report_output,
     'report-step'                      => \&cmd_report_step,
     'set-bucket-ses-policy'            => \&cmd_s3_set_bucket_ses_policy,
     'set-queue-bucket-policy'          => \&cmd_sqs_set_queue_bucket_policy,
@@ -1098,6 +1135,11 @@ configure prerequisites), to stdout or to C<--output>.
 =item B<get-meta> I<key> (requires C<--tarball>)
 
 [local] Print a single value from the tarball's C<META.json>.
+
+=item B<report-output>
+
+[local] Copy stdin to stdout, and also show it if C<alr-builder> runs the
+recipe. Otherwise what a recipe prints is only in the build log.
 
 =item B<report-step> I<make-target> I<step> I<status> [I<key=value> ...]
 

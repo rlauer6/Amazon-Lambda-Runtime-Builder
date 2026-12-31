@@ -73,4 +73,4 @@ lambda-ses-teardown: ## deprovision full ses-s3 stack
 	$(NO_ECHO)alr-helper report-step $@ start; \
 	alr-helper --report-step $@ delete-receipt-rule $(RECEIPT_RULE_NAME) $(BUCKET_NAME) || exit 1; \
 	alr-helper report-step $@ done ok
-	$(MAKE) lambda-s3-teardown
+	$(MAKE) -f $(ALRB_MAKEFILE) lambda-s3-teardown

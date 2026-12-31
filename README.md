@@ -10,6 +10,8 @@
     * [Extra permissions](#extra-permissions)
   * [build-lambda](#build-lambda)
   * [teardown-lambda](#teardown-lambda)
+  * [run](#run)
+  * [clear-cache](#clear-cache)
   * [check](#check)
   * [check-env-file](#check-env-file)
   * [generate-yaml](#generate-yaml)
@@ -71,6 +73,10 @@ deployment toolchain for Perl Lambda container images
     # Build and deploy the Lambda - full pipeline, with progress and logging
     alr-builder build
 
+    # Run one step of the pipeline, or list them
+    alr-builder run update-function
+    alr-builder run
+
     # Show what is deployed
     alr-builder show-deployment
 
@@ -116,6 +122,11 @@ logging). It removes as much as it can, lists any steps that failed, and
 shows the resources that remain because they hold data or may be shared, such
 as a bucket. See ["Resources that remain"](#resources-that-remain).
 Exits with an error if anything failed. Abbreviate as `teardown`.
+- **run** - runs one step, such as `update-function` or `invoke`, with
+the same progress and logging as a build. Lists the steps if you don't name
+one.
+- **clear-cache** - forgets what was built, so that the next build
+checks everything again. Nothing in AWS is changed.
 - **check** - verifies that required system tools are present on
 your `PATH` and confirms that your AWS credentials have sufficient
 permissions to build and deploy.
@@ -140,8 +151,8 @@ Use `alr-builder build` and `alr-builder teardown` for the full
 build/deploy and teardown lifecycle; they run the `make` pipeline and add
 live per-step progress and a timestamped build log. To run or re-run an
 individual step - build just the image, invoke the function, push a
-code-only update - call the corresponding `make` target directly; see
-["MAKEFILE TARGETS"](#makefile-targets).
+code-only update - use `alr-builder run` with one of the ["MAKEFILE
+TARGETS"](#makefile-targets).
 
 # COMMANDS
 
@@ -273,6 +284,29 @@ the same live progress reporting and build log used by `build-lambda`.
 See ["Phase 3 - Teardown"](#phase-3---teardown) for exactly what is and isn't removed. The
 platform ECR repository is left in place by design. Abbreviate as
 `alr-builder teardown`.
+
+## run
+
+    alr-builder run [target [VAR=value ...]]
+
+Runs one of the ["MAKEFILE TARGETS"](#makefile-targets) with the same live progress, build log
+and options as `build-lambda`. Without a target, lists them.
+
+    alr-builder run update-function
+    alr-builder run lambda-function-url
+    alr-builder run invoke PAYLOAD=my-event.json
+
+Shows what `invoke`, `test-streaming` and `lambda-function-url` have to
+show. Anything else that a target prints is in the build log.
+
+## clear-cache
+
+    alr-builder clear-cache
+
+Forgets what was built and created for this function. The next build checks
+everything in AWS again and creates only what is missing. Use it if you
+deleted something yourself, or changed the name of a queue, topic or bucket
+after you deployed. Nothing in AWS is changed, and the build logs are kept.
 
 ## check
 

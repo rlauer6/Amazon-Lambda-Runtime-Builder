@@ -4,10 +4,10 @@
 
 help: ## show this help message
 	@echo ""
-	@echo "Usage: make [target] [VARIABLE=value]"
+	@echo "Usage: $(or $(ALRB_COMMAND),make) [target] [VARIABLE=value]"
 	@echo ""
 	@echo "Targets:"
-	@perl -MFile::Basename=basename -ne '/^([^:]+):\s[^#]*##\s*(.*)/ && printf "  %-34s %s\n", basename($$1), $$2' $(sort $(MAKEFILE_LIST) $(wildcard .includes/*.mk)) | sort
+	@perl -ne '/^([[:lower:]][\w-]*):\s[^#]*##\s*(.*)/ && printf "  %-34s %s\n", $$1, $$2' $(sort $(MAKEFILE_LIST) $(if $(ALRB_COMMAND),,$(wildcard .includes/*.mk))) | sort
 	@echo ""
 	@echo "Core variables (override in project.mk):"
 	@echo "  FUNCTION_NAME=name              Lambda function name"

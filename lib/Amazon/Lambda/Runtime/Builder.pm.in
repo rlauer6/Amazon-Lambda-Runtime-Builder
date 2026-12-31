@@ -194,6 +194,57 @@ sub cmd_build_lambda {
 }
 
 ########################################################################
+sub cmd_run {
+########################################################################
+  my ($self) = @_;
+
+  my ( $target, @args ) = $self->get_args;
+
+  $self->_load_lambda_env;
+
+  return $self->_make( 'help', 'ALRB_COMMAND=alr-builder run' )
+    if !$target;
+
+  die "ERROR: usage: alr-builder run [target [VAR=value ...]]\n"
+    if $target =~ /\A-|=/xsm;
+
+  return $self->_run_pipeline( $target, @args );
+}
+
+########################################################################
+sub cmd_clear_cache {
+########################################################################
+  my ($self) = @_;
+
+  $self->_load_lambda_env;
+
+  my $rc = $self->_make( 'clean', $self->get_args );
+
+  if ( !$rc ) {
+    printf "Forgot what was built for %s. Nothing in AWS was changed.\n", $ENV{FUNCTION_NAME};
+  }
+
+  return $rc;
+}
+
+########################################################################
+# For a target that has no progress to show
+########################################################################
+sub _make {
+########################################################################
+  my ( $self, @args ) = @_;
+
+  die "ERROR: unable to determine function name\n"
+    if !$ENV{FUNCTION_NAME};
+
+  STDOUT->flush;
+
+  system 'make', '-s', '--no-print-directory', '-f', 'Makefile.builder', @args;
+
+  return $CHILD_ERROR ? ( $CHILD_ERROR >> 8 || 1 ) : 0;
+}
+
+########################################################################
 # A recipient may be an address, a domain or a .domain (its subdomains)
 ########################################################################
 sub _recipient_domains {
@@ -731,7 +782,7 @@ sub _run_pipeline {
 
   $self->_load_lambda_env;
 
-  if ( $target eq 'lambda-pipeline' ) {
+  if ( $target =~ /pipeline\z/xsm ) {
     $self->_vpc_from_env( \%ENV );
   }
 
@@ -799,13 +850,35 @@ sub _run_pipeline {
   # ---- parent: read + render the status stream ----
   close $status_w;
 
-  binmode STDOUT, ':encoding(UTF-8)';
+  # what a recipe has to show is bytes, not text
+  open my $output_fh, '>&', \*STDOUT
+    or die "dup stdout: $OS_ERROR";
 
+  binmode $output_fh;
+  $output_fh->autoflush($TRUE);
+
+  binmode STDOUT, ':encoding(UTF-8)';
+  STDOUT->autoflush($TRUE);
+
+  my $last = "\n";
   my %started;
   my @failures;
 
   while ( my $line = <$status_r> ) {
     chomp $line;
+
+    if ( $line =~ s/\Aoutput\s//xsm ) {
+      $line =~ s/%([[:xdigit:]]{2})/chr hex $1/xsmge;
+      print {$output_fh} $line;
+      $last = substr $line, -1;
+      next;
+    }
+
+    if ( $last ne "\n" ) {
+      print {$output_fh} "\n";
+      $last = "\n";
+    }
+
     my %ev = $line =~ /(\w+)=(\S+)/xsmg;  # step=deploy status=start ...
     $self->render_status( \%ev, \%started );
 
@@ -814,6 +887,11 @@ sub _run_pipeline {
     }
   }
 
+  if ( $last ne "\n" ) {
+    print {$output_fh} "\n";
+  }
+
+  close $output_fh;
   close $status_r;
 
   waitpid $pid, 0;
@@ -824,7 +902,7 @@ sub _run_pipeline {
 
   # Teardown removes as much as it can, so make succeeds even if some
   # steps did not. A build stops at the first failure that matters.
-  if ( !$rc && @failures && $target eq 'lambda-teardown' ) {
+  if ( !$rc && @failures && $target =~ /teardown\z/xsm ) {
     printf "%s finished with %d %s: %s\n", $target, scalar @failures, @failures == 1 ? 'failure' : 'failures',
       join q{, }, @failures;
     print {*STDERR} "\nSee $log\n";
@@ -1053,8 +1131,10 @@ sub main {
     'teardown-lambda' => \&cmd_teardown_lambda,
     'check'           => \&cmd_dep_check,
     'check-env-file'  => \&cmd_check,
+    'clear-cache'     => \&cmd_clear_cache,
     'generate-yaml'   => \&cmd_generate_yaml,
     'install'         => \&cmd_install,
+    'run'             => \&cmd_run,
     'show-deployment' => \&cmd_show_deployment,
     'default'         => \&cmd_install,
   );
@@ -1116,6 +1196,10 @@ deployment toolchain for Perl Lambda container images
   # Build and deploy the Lambda - full pipeline, with progress and logging
   alr-builder build
 
+  # Run one step of the pipeline, or list them
+  alr-builder run update-function
+  alr-builder run
+
   # Show what is deployed
   alr-builder show-deployment
 
@@ -1166,6 +1250,13 @@ shows the resources that remain because they hold data or may be shared, such
 as a bucket. See L</Resources that remain>.
 Exits with an error if anything failed. Abbreviate as C<teardown>.
 
+=item * B<run> - runs one step, such as C<update-function> or C<invoke>, with
+the same progress and logging as a build. Lists the steps if you don't name
+one.
+
+=item * B<clear-cache> - forgets what was built, so that the next build
+checks everything again. Nothing in AWS is changed.
+
 =item * B<check> - verifies that required system tools are present on
 your C<PATH> and confirms that your AWS credentials have sufficient
 permissions to build and deploy.
@@ -1195,8 +1286,8 @@ Use C<alr-builder build> and C<alr-builder teardown> for the full
 build/deploy and teardown lifecycle; they run the C<make> pipeline and add
 live per-step progress and a timestamped build log. To run or re-run an
 individual step - build just the image, invoke the function, push a
-code-only update - call the corresponding C<make> target directly; see
-L</MAKEFILE TARGETS>.
+code-only update - use C<alr-builder run> with one of the L</MAKEFILE
+TARGETS>.
 
 =head1 COMMANDS
 
@@ -1334,6 +1425,29 @@ the same live progress reporting and build log used by C<build-lambda>.
 See L</Phase 3 - Teardown> for exactly what is and isn't removed. The
 platform ECR repository is left in place by design. Abbreviate as
 C<alr-builder teardown>.
+
+=head2 run
+
+  alr-builder run [target [VAR=value ...]]
+
+Runs one of the L</MAKEFILE TARGETS> with the same live progress, build log
+and options as C<build-lambda>. Without a target, lists them.
+
+  alr-builder run update-function
+  alr-builder run lambda-function-url
+  alr-builder run invoke PAYLOAD=my-event.json
+
+Shows what C<invoke>, C<test-streaming> and C<lambda-function-url> have to
+show. Anything else that a target prints is in the build log.
+
+=head2 clear-cache
+
+  alr-builder clear-cache
+
+Forgets what was built and created for this function. The next build checks
+everything in AWS again and creates only what is missing. Use it if you
+deleted something yourself, or changed the name of a queue, topic or bucket
+after you deployed. Nothing in AWS is changed, and the build logs are kept.
 
 =head2 check
 

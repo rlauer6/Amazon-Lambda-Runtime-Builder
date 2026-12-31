@@ -23,7 +23,7 @@ $(CACHE_DIR)/lambda-function-url:  $(CACHE_DIR)/lambda-function-url-permission \
 	url="$$(echo "$$rsp" | dnk FunctionUrl)"; \
 	test -n "$$url" || { echo "ERROR: could not determine the Function URL of $(FUNCTION_NAME)" >&2; exit 1; }; \
 	echo "$$url" > $@ && chmod 444 $@; \
-	echo "Function URL: $$url"; \
+	echo "Function URL: $$url" | alr-helper report-output; \
 	alr-helper report-step $@ done ok
 
 $(CACHE_DIR)/lambda-function-url-permission: $(CACHE_DIR)/lambda-function | $(CACHE_DIR)
@@ -75,4 +75,4 @@ lambda-function-url-teardown: ## delete the function URL and its permissions, bu
 
 .PHONY: test-streaming
 test-streaming:  $(CACHE_DIR)/lambda-function-url ## invoke Lambda function URL with curl
-	$(NO_ECHO)curl -sN $$(cat $(CACHE_DIR)/lambda-function-url)
+	$(NO_ECHO)set -o pipefail; curl -sN $$(cat $(CACHE_DIR)/lambda-function-url) | alr-helper report-output

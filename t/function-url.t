@@ -167,6 +167,7 @@ case "$1" in
   delete-function-url-config) [[ -e url ]] || not_found; rm url ;;
   get-lambda-policy)          [[ -s policy ]] || not_found; cat policy ;;
   add-permission)             echo "$*" >> policy; echo '{}' ;;
+  report-output)              cat ;;
   remove-permission)          grep -q " $3 " policy || not_found; sed -i.bak "/ $3 /d" policy ;;
 esac
 END_OF_SCRIPT

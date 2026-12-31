@@ -1853,6 +1853,8 @@ message, not an error.)
 | `build-lambda` | Build and deploy, with progress and a log |
 | `show-deployment` | Show what is deployed and what a teardown would leave |
 | `teardown-lambda` | Remove the deployment and show what remains |
+| `run` | Run one target, with the same progress and log as a build, or list them |
+| `clear-cache` | Forget what was built, so that the next build checks everything again |
 
 **`alr-helper`** runs one step or looks at one resource, such as a queue, a
 bucket policy or a DNS record. `alr-helper help` lists its commands.

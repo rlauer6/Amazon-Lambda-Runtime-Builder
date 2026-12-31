@@ -1,5 +1,33 @@
 Sun Dec 27 17:04:40 2026  Rob Lauer  <rclauer@gmail.com>
 
+	[1.8.0-22]:
+	* share/Makefile.mk
+	- recipes run make with our makefile, not the one of the project
+	(ALRB_MAKEFILE): new
+	(invoke): show the result
+	(CLEANFILES): +overlay
+	(help): no tarball or configuration needed
+	* share/ses.mk: likewise
+	* share/streaming.mk
+	(lambda-function-url, test-streaming): show the result
+	* share/help.mk: show how to use alr-builder run
+	* GETTING-STARTED.md: run, clear-cache
+
+	[code]:
+	* lib/Amazon/Lambda/Runtime/Builder.pm.in
+	- pod
+	(cmd_run, cmd_clear_cache, _make): new
+	(_run_pipeline): show what a recipe reports, check VPC for every pipeline,
+	report failures for every teardown
+	* lib/Amazon/Lambda/Runtime/Builder/Helper.pm.in
+	- pod
+	(cmd_report_output): new
+
+	[tests]:
+	* t/run.t: new
+	* t/function-url.t: report-output
+
+
 	[1.8.0-21]:
 	* share/sns.mk
 	(lambda-sns-trigger): fix shell syntax and the ARN of the topic, fail

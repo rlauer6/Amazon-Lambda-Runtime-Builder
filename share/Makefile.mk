@@ -4,12 +4,17 @@ SHELL := /bin/bash
 
 .SHELLFLAGS := -ec
 
+# The makefile that you ran. A recipe that runs make must use it, because
+# the project's own Makefile may not have our targets, or not exist. Write
+# $(MAKE) in the recipe, or make does not know that it runs make.
+ALRB_MAKEFILE := $(firstword $(MAKEFILE_LIST))
+
 -include config.mk
 
 LAMBDA_ENV  ?= lambda.env
 LAMBDA_YAML ?= lambda.yml
 
-NEEDS_LAMBDA_ENV := $(filter-out clean,$(MAKECMDGOALS))
+NEEDS_LAMBDA_ENV := $(filter-out clean help,$(MAKECMDGOALS))
 
 ifneq ($(NEEDS_LAMBDA_ENV),)
 ifeq ($(wildcard $(LAMBDA_ENV)),)
@@ -73,7 +78,7 @@ ifndef ALRB_RUN_ID
 export ALRB_RUN_ID := $(shell echo $$(date +%s)-$$$$)
 endif
 
-NEEDS_TARBALL := $(filter-out clean,$(MAKECMDGOALS))
+NEEDS_TARBALL := $(filter-out clean help,$(MAKECMDGOALS))
 
 ifeq ($(HANDLER_CLASS),)
   $(error You must specify the HANDLER_CLASS)
@@ -102,7 +107,7 @@ lambda-inline-policies:     $(CACHE_DIR)/lambda-inline-policies ## attach inline
 
 update-function:            lambda-function ## update Lambda function code to latest image
 ifneq ($(OVERLAY),)
-	$(NO_ECHO)rm -f $(CACHE_DIR)/overlay && $(MAKE) overlay
+	$(NO_ECHO)rm -f $(CACHE_DIR)/overlay && $(MAKE) -f $(ALRB_MAKEFILE) overlay
 endif
 
 $(CACHE_DIR):
@@ -320,7 +325,7 @@ update-managed-policies: $(POLICIES_PREREQ) ## re-attach AWS managed IAM policie
 	$(NO_ECHO)alr-helper report-step $@ start; \
 	chmod -f 644 $(CACHE_DIR)/lambda-managed-policies 2>/dev/null || true; \
 	rm -f $(CACHE_DIR)/lambda-managed-policies; \
-	$(MAKE) -f $(firstword $(MAKEFILE_LIST)) $(CACHE_DIR)/lambda-managed-policies; \
+	$(MAKE) -f $(ALRB_MAKEFILE) $(CACHE_DIR)/lambda-managed-policies; \
 	alr-helper report-step $@ done ok
 
 .PHONY: update-inline-policies
@@ -328,7 +333,7 @@ update-inline-policies: ## re-apply custom inline IAM policies from $(CUSTOM_POL
 	$(NO_ECHO)alr-helper report-step $@ start; \
 	chmod -f 644 $(CACHE_DIR)/lambda-inline-policies 2>/dev/null || true; \
 	rm -f $(CACHE_DIR)/lambda-inline-policies; \
-	$(MAKE) -f $(firstword $(MAKEFILE_LIST)) $(CACHE_DIR)/lambda-inline-policies;
+	$(MAKE) -f $(ALRB_MAKEFILE) $(CACHE_DIR)/lambda-inline-policies;
 	alr-helper report-step $@ done ok
 
 .PHONY: update-policies
@@ -381,34 +386,34 @@ lambda-configuration: $(CACHE_DIR)/lambda-configuration ## update function confi
 update-lambda-configuration: ## force update of Lambda function configuration from $(LAMBDA_ENV)
 	$(NO_ECHO)alr-helper report-step $@ start; \
 	rm -f $(CACHE_DIR)/lambda-configuration || true; \
-	$(MAKE) -f $(firstword $(MAKEFILE_LIST)) lambda-configuration; \
+	$(MAKE) -f $(ALRB_MAKEFILE) lambda-configuration; \
 	alr-helper report-step $@ done ok
 
 .PHONY: lambda-pipeline
 lambda-pipeline: ## provision full Lambda infrastructure for trigger type
 ifneq ($(PLATFORM_IMAGE),)
 ifneq ($(wildcard Dockerfile.platform),)
-	$(MAKE) platform
+	$(MAKE) -f $(ALRB_MAKEFILE) platform
 endif
 endif
 ifeq ($(TRIGGER_TYPE),eventbridge)
-	$(MAKE) lambda-eventbridge-pipeline
+	$(MAKE) -f $(ALRB_MAKEFILE) lambda-eventbridge-pipeline
 else ifneq ($(filter s3-sqs sqs,$(TRIGGER_TYPE)),)
-	$(MAKE) lambda-sqs-pipeline
+	$(MAKE) -f $(ALRB_MAKEFILE) lambda-sqs-pipeline
 else ifeq ($(TRIGGER_TYPE),s3-direct)
-	$(MAKE) lambda-s3-pipeline
+	$(MAKE) -f $(ALRB_MAKEFILE) lambda-s3-pipeline
 else ifeq ($(TRIGGER_TYPE),ses-s3)
-	$(MAKE) lambda-ses-pipeline
+	$(MAKE) -f $(ALRB_MAKEFILE) lambda-ses-pipeline
 else ifeq ($(TRIGGER_TYPE),sns)
-	$(MAKE) lambda-sns-pipeline
+	$(MAKE) -f $(ALRB_MAKEFILE) lambda-sns-pipeline
 else ifeq ($(TRIGGER_TYPE),alb)
-	$(MAKE) lambda-alb-pipeline
+	$(MAKE) -f $(ALRB_MAKEFILE) lambda-alb-pipeline
 else
 	$(error Unknown or unset TRIGGER_TYPE: '$(TRIGGER_TYPE)'. \
 	  Set TRIGGER_TYPE in lambda.env to one of: s3-sqs, sqs, eventbridge, s3-direct, ses-s3, sns, alb)
 endif
 ifneq ($(OVERLAY),)
-	$(MAKE) overlay
+	$(MAKE) -f $(ALRB_MAKEFILE) overlay
 endif
 
 
@@ -423,33 +428,33 @@ docker-image-teardown:
 
 .PHONY: lambda-teardown
 lambda-teardown: ## deprovision Lambda and all trigger-type infrastructure
-	$(MAKE) docker-image-teardown
+	$(MAKE) -f $(ALRB_MAKEFILE) docker-image-teardown
 ifeq ($(TRIGGER_TYPE),eventbridge)
-	$(MAKE) lambda-eventbridge-teardown
+	$(MAKE) -f $(ALRB_MAKEFILE) lambda-eventbridge-teardown
 else ifneq ($(filter s3-sqs sqs,$(TRIGGER_TYPE)),)
-	$(MAKE) lambda-sqs-teardown
+	$(MAKE) -f $(ALRB_MAKEFILE) lambda-sqs-teardown
 else ifeq ($(TRIGGER_TYPE),s3-direct)
-	$(MAKE) lambda-s3-teardown
+	$(MAKE) -f $(ALRB_MAKEFILE) lambda-s3-teardown
 else ifeq ($(TRIGGER_TYPE),ses-s3)
-	$(MAKE) lambda-ses-teardown
+	$(MAKE) -f $(ALRB_MAKEFILE) lambda-ses-teardown
 else ifeq ($(TRIGGER_TYPE),sns)
-	$(MAKE) lambda-sns-teardown
+	$(MAKE) -f $(ALRB_MAKEFILE) lambda-sns-teardown
 else ifeq ($(TRIGGER_TYPE),alb)
-	$(MAKE) lambda-alb-teardown
+	$(MAKE) -f $(ALRB_MAKEFILE) lambda-alb-teardown
 else
 	$(error Unknown or unset TRIGGER_TYPE: '$(TRIGGER_TYPE)'. \
 	  Set TRIGGER_TYPE in lambda.env to one of: s3-sqs, sqs, eventbridge, s3-direct, ses-s3, sns, alb)
 endif
 ifneq ($(OVERLAY),)
-	$(MAKE) overlay-teardown
+	$(MAKE) -f $(ALRB_MAKEFILE) overlay-teardown
 endif
-	$(MAKE) log-group-teardown
+	$(MAKE) -f $(ALRB_MAKEFILE) log-group-teardown
 
 ########################################################################
 # invoke Lambda function
 ########################################################################
 invoke: $(CACHE_DIR)/lambda-function $(PAYLOAD) ## invoke Lambda function with test payload
-	$(NO_ECHO)alr-helper invoke-function $(FUNCTION_NAME) $(PAYLOAD)
+	$(NO_ECHO)set -o pipefail; alr-helper invoke-function $(FUNCTION_NAME) $(PAYLOAD) | alr-helper report-output
 
 ########################################################################
 # S3 lifecycle rule - must come before the pipelines that use it
@@ -551,11 +556,12 @@ CLEANFILES = \
     $(CACHE_DIR)/cpanfile \
     $(CACHE_DIR)/log-group \
     $(CACHE_DIR)/debian-packages \
+    $(CACHE_DIR)/overlay \
     $(CACHE_DIR)/overlay-ecr-repo \
     $(CACHE_DIR)/platform \
     $(CACHE_DIR)/platform-ecr-repo
 
-clean: ## remove all generated sentinels and docker artifacts
+clean: ## forget what was built, but change nothing in AWS or Docker
 	$(NO_ECHO)for a in $(CLEANFILES); do \
 	  chmod 644 $$a 2>/dev/null || true; \
 	done; \
