@@ -35,7 +35,6 @@ local/**
 cpanfile.*
 test-requires.cpanfile
 test-requires.scan
-!cpanfile.darkpan
 *.reconciled
 *.rendered
 build-config.mk

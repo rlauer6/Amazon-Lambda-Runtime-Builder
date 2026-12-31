@@ -98,7 +98,7 @@ sub _load_mapping {
   #   - the parsed defaults are already concrete (no post-parse walk),
   #   - YAML never sees a bare '@' (which it rejects as a plain-scalar
   #     indicator), so the mapping defaults don't need quoting.
-  # $subst holds values resolved from the user's lambda.yaml/lambda.env,
+  # $subst holds values resolved from the user's lambda.yml/lambda.env,
   # read independently and passed in by the caller.
   $subst //= {};
 

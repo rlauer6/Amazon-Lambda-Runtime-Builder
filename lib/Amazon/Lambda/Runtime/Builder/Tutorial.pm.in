@@ -1,4 +1,4 @@
-package Amazon::API::Lambda::Runtime::Builder::Tutorial;
+package Amazon::Lambda::Runtime::Builder::Tutorial;
 
 use strict;
 use warnings;

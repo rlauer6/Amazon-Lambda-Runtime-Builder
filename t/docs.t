@@ -206,6 +206,20 @@ subtest 'how to install it' => sub {
 };
 
 ########################################################################
+subtest 'package names' => sub {
+########################################################################
+  my $lib = $INC{'Amazon/Lambda/Runtime/Builder.pm'} =~ s{/Amazon/Lambda/Runtime/Builder[.]pm\z}{}xsmr;
+
+  # CPAN finds a module by the name of its package
+  foreach my $file ( map { glob "$lib/Amazon/Lambda/Runtime/$_" } qw(Builder.pm Builder/*.pm Builder/Role/*.pm) ) {
+    my $name = $file =~ s{\A\Q$lib\E/}{}xsmr =~ s{/}{::}xsmgr =~ s/[.]pm\z//xsmr;
+    like( read_file($file), qr/^package\s\Q$name\E;$/xsm, $name );
+  }
+
+  done_testing;
+};
+
+########################################################################
 subtest 'alr-builder runs the targets' => sub {
 ########################################################################
   my %targets = map { $_ => 1 } map { read_file($_) =~ /^([[:lower:]][\w-]*):/xsmg } glob "$share/*.mk";
@@ -216,11 +230,10 @@ subtest 'alr-builder runs the targets' => sub {
   my %docs = (
     'Builder.pm'  => source('Amazon::Lambda::Runtime::Builder')->{pod},
     'Tutorial.pm' => read_file( $builder =~ s/[.]pm\z//xsmr . '/Tutorial.pm' ),
-    'README.md'   => read_file("$share/README.md"),  # in the tarball this is made from the POD
   );
 
-  if ( -e "$share/../GETTING-STARTED.md" ) {
-    $docs{'GETTING-STARTED.md'} = read_file("$share/../GETTING-STARTED.md");
+  foreach my $name ( grep { -e "$share/../$_" } qw(GETTING-STARTED.md README.md) ) {
+    $docs{$name} = read_file("$share/../$name");
   }
 
   foreach my $name ( sort keys %docs ) {

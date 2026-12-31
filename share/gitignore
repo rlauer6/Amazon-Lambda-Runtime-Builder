@@ -1,4 +1,0 @@
-.cache/
-docker/cpanfile
-docker/debian-packages
-docker/*.tar.gz

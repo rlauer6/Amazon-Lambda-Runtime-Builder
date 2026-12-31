@@ -1,4 +1,27 @@
-Thu Dec 31 14:27:28 2026  Rob Lauer  <rclauer@gmail.com>
+Thu Dec 31 15:13:46 2026  Rob Lauer  <rclauer@gmail.com>
+
+	[1.8.0-33]:
+	* .gitignore: remove cpanfile.darkpan
+	* GETTING-STARTED.md
+	- lambda.yml, not lambda.yaml
+	- install creates a handler for an ALB
+	* LICENSE: new
+	* TUTORIAL.md: generated
+	* buildspec.yml
+	- +GETTING-STARTED.md, +LICENSE
+	- remove cpanfile.darkpan, cpanm.darkpan, README.md in share
+	* config.mk: remove DARKPAN_REQUIRES
+	* cpanfile.darkpan, cpanm.darkpan: deleted
+	* share/LambdaHandler.pm, share/README.md, share/gitignore: deleted
+	* share/Makefile.mk, share/lambda-mapping.yml: comments
+	* share/ecr-create-repo.mk: report the name of the step
+
+	[code]:
+	* lib/Amazon/Lambda/Runtime/Builder/Role/Config.pm.in: comment
+	* lib/Amazon/Lambda/Runtime/Builder/Tutorial.pm.in: package name
+
+	[tests]:
+	* t/docs.t: package names, README.md is not in share
 
 	[1.8.0-32]:
 	* GETTING-STARTED.md: trigger.host, default priority of an ALB rule

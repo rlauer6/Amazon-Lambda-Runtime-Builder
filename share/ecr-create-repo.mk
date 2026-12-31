@@ -8,7 +8,7 @@ ecr-lifecycle-policy: $(CACHE_DIR)/ecr-lifecycle-policy
 
 $(CACHE_DIR)/ecr-uri: | $(CACHE_DIR)
 	$(NO_ECHO)alr-helper report-step $@ start; \
-	repo_uri="$$(alr-helper --report-step @ describe-repositories $(REPO_NAME) filter=repositories[0].repositoryUri 2>/dev/null)"; \
+	repo_uri="$$(alr-helper --report-step $@ describe-repositories $(REPO_NAME) filter=repositories[0].repositoryUri 2>/dev/null)"; \
 	if [[ -z "$$repo_uri" ]] || echo "$$repo_uri" | grep -qv "$(REPO_NAME)"; then \
 	  repo_uri="$$(alr-helper --report-step $@ create-repository $(REPO_NAME) filter=repository.repositoryUri)"; \
 	fi; \

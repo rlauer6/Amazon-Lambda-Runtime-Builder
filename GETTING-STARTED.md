@@ -365,7 +365,7 @@ whole framework and gets its own section (9).
 
 ### 4.3 Configure it
 
-`lambda.yaml` already has what it needs to deploy — `image.handler:
+`lambda.yml` already has what it needs to deploy — `image.handler:
 'HelloLambda::Lambda::Handler'` and `trigger.type: eventbridge` were
 written by `install`. Add one thing, a fast schedule so you don't wait
 a full day to see it fire on its own:
@@ -394,7 +394,7 @@ set versus defaulted at any time:
 alr-builder check-env-file
 ```
 
-Section 7 covers the `lambda.yaml`/`lambda.env` model in full; for now this is enough.
+Section 7 covers the `lambda.yml`/`lambda.env` model in full; for now this is enough.
 
 ### 4.4 Build a distribution tarball
 
@@ -694,10 +694,7 @@ and hands your method exactly what it needs:
   (base64-decoding first when ALB flags it) into `$params`, and
   expects you to return an ALB-shaped response — for which the base
   provides a helper so you don't hand-assemble the
-  `statusCode`/`headers`/`body` structure. Note the scaffolded
-  `LambdaHandler.pm` ships stubs for SQS, SNS, S3, and EventBridge but
-  *not* ALB; the runtime fully supports it, so an ALB handler is one
-  you write from this contract rather than edit from an example.
+  `statusCode`/`headers`/`body` structure.
 
 **What you return.** The runtime inspects your handler's return value
 and does one of four things: if it *dies*, the exception is caught,
@@ -797,41 +794,41 @@ number, which matters for regeneration below.
 **Two ways to manage it.** You choose per project:
 
 *Hand-written `lambda.env`.* Edit the flat file directly. This is
-still fully supported, and if there's no `lambda.yaml` in the project,
+still fully supported, and if there's no `lambda.yml` in the project,
 ALRB treats `lambda.env` as authoritative and never touches
 it. Validate it against the mapping's requirements with `alr-builder
 check-env-file`.
 
-*Generated from `lambda.yaml`.* Write a small structured `lambda.yaml`
+*Generated from `lambda.yml`.* Write a small structured `lambda.yml`
 describing only the values that matter for your function; everything
 else comes from the mapping's defaults. This is the model Section 4
-used, and the one to prefer — a five-line `lambda.yaml` is far easier
+used, and the one to prefer (`lambda.yaml` works too) — a five-line `lambda.yml` is far easier
 to read and reason about than a `lambda.env` padded out with defaults.
 
-**How generation works.** When `lambda.yaml` is present, ALRB keeps
+**How generation works.** When `lambda.yml` is present, ALRB keeps
 `lambda.env` in sync with it automatically — the regeneration check
 runs at the start of *every* `alr-builder` invocation, so by the time
 the Makefiles read `lambda.env` it is already current. Regeneration
 happens when any of three things is true: `lambda.env` doesn't exist
-yet, `lambda.yaml` is newer than `lambda.env`, or the mapping's
+yet, `lambda.yml` is newer than `lambda.env`, or the mapping's
 version has changed since `lambda.env` was last generated (its version
 is stamped into the file's header). When it regenerates, ALRB walks
 the mapping, filters to the fields that apply to your `trigger.type`,
-pulls each value from `lambda.yaml` or falls back to the mapping
+pulls each value from `lambda.yml` or falls back to the mapping
 default, and writes `lambda.env` with a header noting that it's
-generated and should not be hand-edited. If `lambda.yaml` omits a
+generated and should not be hand-edited. If `lambda.yml` omits a
 field the mapping marks required, regeneration refuses — it warns and
 leaves the existing file alone rather than emit a broken one. And the
 escape hatch is deliberate and stated in that header: delete
-`lambda.yaml`, and `lambda.env` becomes a hand-editable file again.
+`lambda.yml`, and `lambda.env` becomes a hand-editable file again.
 
-The consequence worth internalizing: with a `lambda.yaml` in the
+The consequence worth internalizing: with a `lambda.yml` in the
 project, `lambda.env` is a *build artifact*, not a source file. Don't
-edit it — your edits are overwritten the next time `lambda.yaml`
-changes. Edit `lambda.yaml`, or remove it to take manual control.
+edit it — your edits are overwritten the next time `lambda.yml`
+changes. Edit `lambda.yml`, or remove it to take manual control.
 
 **Checking configuration.** `alr-builder check-env-file` reads
-whatever you have (a `lambda.yaml`, a `lambda.env`, or neither) and
+whatever you have (a `lambda.yml`, a `lambda.env`, or neither) and
 reports against the mapping, scoped to your trigger type. It sorts
 every applicable field into three groups — *missing* required values
 with no default, values you've *customized* away from the default, and
@@ -849,16 +846,16 @@ anything required is missing, so it slots naturally into a check
 before deploy.
 
 **Migrating an existing `lambda.env`.** If you have a hand-written
-`lambda.env` and want to move to the `lambda.yaml` model, `alr-builder
+`lambda.env` and want to move to the `lambda.yml` model, `alr-builder
 generate-yaml` does the one-time conversion: it validates the
 `lambda.env` first (refusing, with a list, if required values are
-missing), then writes a minimal `lambda.yaml` containing only the
+missing), then writes a minimal `lambda.yml` containing only the
 values that differ from their defaults. It won't clobber an existing
-`lambda.yaml` — remove that first if you mean to regenerate. From that
+`lambda.yml` — remove that first if you mean to regenerate. From that
 point forward the generate-on-demand flow above takes over, and
 `lambda.env` becomes the artifact.
 
-**config.mk.** `lambda.env`/`lambda.yaml` hold per-Lambda
+**config.mk.** `lambda.env`/`lambda.yml` hold per-Lambda
 configuration. Tool-level settings that apply across every project on
 your machine — which AWS profile to use, a DarkPAN resolver, and so on
 — don't belong there. `config.mk` is an optional `make` fragment, read
@@ -870,7 +867,7 @@ there. Otherwise add it yourself — anything set there is a default
 that `lambda.env` and the environment can still override.
 
 Which trigger types exist, and the specific fields each one needs in
-`lambda.yaml`, is the subject of the next section; the consolidated
+`lambda.yml`, is the subject of the next section; the consolidated
 field-by-field schema lives in the reference at the end.
 
 ## 8. Trigger types
@@ -1097,9 +1094,7 @@ or CGI/`mod_perl` handler — an HTTP path served by a function instead
 of a running web server. This is the one type that expects
 infrastructure you already have: an Application Load Balancer with an
 HTTPS listener, whose ARN you supply. Your handler implements
-`on_request` (Section 6), and note the scaffold ships no ALB stub, so
-you write that handler from the contract rather than editing an
-example.
+`on_request` (Section 6).
 
 ```yaml
 image:
@@ -1728,7 +1723,7 @@ a new tarball, not the command.
 ### 12.2 Changing configuration
 
 To change memory, timeout or anything else about the function or its
-trigger, edit `lambda.yaml` (or `lambda.env`) and build:
+trigger, edit `lambda.yml` (or `lambda.env`) and build:
 
 ```
 alr-builder build
@@ -1736,7 +1731,7 @@ alr-builder build
 
 The steps that use a setting you changed run again and update what is in
 AWS. Remember the model from Section 7: if you keep a
-`lambda.yaml`, edit *that* — `lambda.env` is regenerated from it, and
+`lambda.yml`, edit *that* — `lambda.env` is regenerated from it, and
 hand edits to `lambda.env` are overwritten.
 
 Two things are left as you had them:
@@ -1749,7 +1744,7 @@ Two things are left as you had them:
   schedule, and the build says so.
 
 One caveat rooted in how AWS works: settings that *name* a resource
-identify it rather than reconfigure it. Renaming a queue in `lambda.yaml`
+identify it rather than reconfigure it. Renaming a queue in `lambda.yml`
 doesn't rename the queue in AWS — it points the pipeline at a
 differently-named queue and creates that one, leaving the old one behind
 and still connected to your function. To change a name, tear down and
@@ -1966,7 +1961,7 @@ make -f Makefile.builder update-function
 If your project's `Makefile` includes `project.mk`, plain `make
 update-function` works too. You don't get the progress display or a log,
 and `lambda.env` must exist and be current: `alr-builder` generates it from
-`lambda.yaml`, but `make` doesn't.
+`lambda.yml`, but `make` doesn't.
 
 **Primary**
 
@@ -2020,14 +2015,14 @@ and `lambda.env` must exist and be current: `alr-builder` generates it from
 `lambda-concurrency` (s3-sqs), `policy-document`, and the per-trigger
 `lambda-*-trigger` steps.
 
-### 14.2 Configuration reference (`lambda.yaml` → `lambda.env`)
+### 14.2 Configuration reference (`lambda.yml` → `lambda.env`)
 
-Every configurable field, its `lambda.yaml` path, the `lambda.env`
+Every configurable field, its `lambda.yml` path, the `lambda.env`
 variable it maps to, its default, whether it's required, and the
 trigger types it applies to. Fields with no `applies_to` apply to
 every type.
 
-| `lambda.yaml` path | Variable | Default | Req. | Applies to |
+| `lambda.yml` path | Variable | Default | Req. | Applies to |
 |---|---|---|:--:|---|
 | `image.repo` | `REPO_NAME` | `$(FUNCTION_NAME)` ‡ | | all |
 | `image.handler` | `HANDLER_CLASS` | — | ✔ | all |
@@ -2079,7 +2074,7 @@ updated ones.
 
 Knobs set on the command line (`alr-builder build NAME=value`), in
 `config.mk` or in `lambda.env`, not part of
-the `lambda.yaml` schema.
+the `lambda.yml` schema.
 
 | Variable | Default | Purpose |
 |---|---|---|

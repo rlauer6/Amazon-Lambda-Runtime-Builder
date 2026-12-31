@@ -5,11 +5,12 @@ dependencies:
   test-requires: test-requires
 extra-files:
   - ChangeLog
+  - GETTING-STARTED.md
+  - LICENSE
   - README.md
   - TUTORIAL.md
   -
     share:
-      - README.md
       - share/Dockerfile
       - share/MANIFEST.json
       - share/Handler.pm.tmpl
@@ -53,8 +54,6 @@ extra-files:
       - share/lambda-sns.yaml.tmpl
       - share/lambda-s3-sqs.yaml.tmpl
       - share/lambda-sqs.yaml.tmpl
-  - cpanfile.darkpan
-  - cpanm.darkpan
 min-perl-version: '5.016'
 path:
   exe-files: bin

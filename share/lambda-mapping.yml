@@ -1,7 +1,7 @@
 version: 1.11
 
 # trigger.type values this version of lambda-mapping.yml understands.
-# generate-yaml/init() validate lambda.yaml's trigger.type against this
+# generate-yaml/init() validate lambda.yml's trigger.type against this
 # list and error clearly if it names a pattern not yet supported.
 trigger_types:
   - s3-sqs

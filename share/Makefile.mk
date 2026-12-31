@@ -149,7 +149,7 @@ $(CACHE_DIR)/debian-packages: $(CACHE_DIR)/cpanfile
 	fi
 
 ########################################################################
-# validate tarball contains LambdaHandler.pm before building image
+# validate tarball contains HANDLER_CLASS before building image
 ########################################################################
 $(CACHE_DIR)/tarball-validated: $(DIST_TARBALL) | $(CACHE_DIR)
 	$(NO_ECHO)alr-helper report-step $@ start; \
