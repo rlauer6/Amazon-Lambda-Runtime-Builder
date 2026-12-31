@@ -71,15 +71,15 @@ Lambda. Depending on your application this may include:
 5. Build your Docker image and provision the Lambda environment.
    ```
    cd builder
-   make lambda-function
+   alr-builder build
    ```
 6. Test your Lambda
    ```
-   make invoke
+   alr-builder run invoke
    ```
 7. Iterate on your application if necessary.
    ```
-   make update-function
+   alr-builder run update-function
    ```
 
 See `perldoc Amazon::Lambda::Runtime::Builder` for more details.

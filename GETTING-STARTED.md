@@ -153,7 +153,7 @@ Normally you'll kick off a build with `alr-builder build-lambda`, but
 under the hood all of that provisioning is driven by `make`. Each step
 — build the image, push it to ECR, create the role, attach policies,
 create the function, wire the trigger — is an ordinary target, and
-`make lambda-pipeline` walks the whole chain in order. What makes that
+the `lambda-pipeline` target walks the whole chain in order. What makes that
 chain safe to re-run is a single idea worth holding onto: every step
 records its completion as a *sentinel* file on disk, and a step counts
 as done until its sentinel is removed. Re-running the pipeline skips
@@ -287,9 +287,10 @@ you touch them:
   logging, which is all this function needs.
 - **`Makefile.builder`** — the build engine. You don't edit it; it
   pulls in the framework's machinery from the installed distribution.
-- **`project.mk`** — the file your own `Makefile` includes to expose
-  the `make` targets you'll run. (If you already had a `project.mk`,
-  ALRB appends its section and leaves a `.bak` backup.)
+- **`project.mk`** — optional. If your project has a `Makefile` that
+  includes it, you can also run ALRB's targets with plain `make`
+  (Section 14.1). (If you already had a `project.mk`, ALRB appends its
+  section and leaves a `.bak` backup.)
 
 Notably absent: no Dockerfile, no per-trigger makefiles. Those live in
 the framework and are read at build time — there's nothing
@@ -437,10 +438,10 @@ command again; it resumes where it left off.
 To invoke the function directly, without waiting for the schedule:
 
 ```
-make invoke
+alr-builder run invoke
 ```
 
-`make invoke` sends the function a sample event matching your trigger
+This sends the function a sample event matching your trigger
 type — for `eventbridge`, an EventBridge-shaped event that reaches
 `on_event` — so there's nothing to hand-write. (If you want to send
 your own, drop a `payload-eventbridge.json` in the project or pass
@@ -536,7 +537,7 @@ trust into something you can *drive*.
 Notice the shape of that sequence: the function is built completely
 before anything is allowed to invoke it. That's the
 function-versus-trigger split from Section 2 made concrete — steps 1–5
-build a function you could invoke by hand (as `make invoke` did), and
+build a function you could invoke by hand (as `run invoke` did), and
 step 6 is the event source that invokes it for you. The two halves are
 independent, which is why you can change a trigger later without
 rebuilding the function, or invoke the function directly to debug it
@@ -655,7 +656,7 @@ nothing; and if it returns a *code reference*, that's treated as a
 streaming response. In practice the `on_*` methods return nothing, and
 the base `process` returns a small `{"status":"ok"}` JSON string on
 your behalf — which is exactly the response you saw come back from
-`make invoke` in Section 4, while your logged greeting went to
+`run invoke` in Section 4, while your logged greeting went to
 CloudWatch.
 
 **Streaming (Function URL).** Streaming is the one case that bypasses
@@ -682,10 +683,11 @@ overrides `handler`, returns the code reference when the event looks
 like a Function URL request, and otherwise defers to the inherited
 dispatch. `alr-builder install --streaming` creates a handler like that.
 
-`make lambda-function-url` creates the URL and shows it. **Anyone who has
-the URL can use the function, and you pay for every request.** If it is not
-for everyone, your handler must check who is asking. `make
-lambda-function-url-teardown` removes the URL and keeps the function.
+`alr-builder run lambda-function-url` creates the URL and shows it.
+**Anyone who has the URL can use the function, and you pay for every
+request.** If it is not for everyone, your handler must check who is
+asking. `alr-builder run lambda-function-url-teardown` removes the URL and
+keeps the function.
 
 **What every handler has.** Inside any `on_*` method,
 `$self->get_logger` returns the runtime's `Log::Log4perl` logger
@@ -823,14 +825,12 @@ field-by-field schema lives in the reference at the end.
 
 A trigger is the event source that invokes your function — the
 serverless replacement for the loop a daemon used to run itself. You
-select one with `trigger.type`, and `make lambda-pipeline` provisions
+select one with `trigger.type`, and `alr-builder build` provisions
 it. Every trigger sits on the same foundation: the pipeline builds the
 image, pushes it to ECR, creates the execution role and attaches
 policies, creates the function, and sets its configuration and
 log-group retention — and then adds the event source specific to the
-type. `lambda-pipeline` simply dispatches to the matching per-type
-pipeline based on `trigger.type`; you can run that pipeline directly,
-but you rarely need to.
+type.
 
 Teardown follows the same shape in reverse and is deliberately
 conservative about shared and stateful resources. Every `*-teardown`
@@ -1145,18 +1145,22 @@ what naturally invalidates the image and everything downstream of it —
 push, digest, function update. Build the same tarball twice and the
 sentinel is already present, so nothing rebuilds. This is why the
 normal development loop is simply "rebuild your distribution, run
-`make lambda-pipeline`" — the new tarball pulls the rest of the chain
+`alr-builder build`" — the new tarball pulls the rest of the chain
 along behind it.
 
 `image-inputs` covers everything else that goes into the image: the
 build variables such as `EXTRA_RUNTIME_PACKAGES` and `RESOLVER`, the
 contents of `requires.reinstall`, ALRB's own `Dockerfile`, and the base
-image (or your platform image). Every `make` that needs the image checks
+image (or your platform image). Every build checks
 these, and replaces the file only if one is different, so a change
 rebuilds the image and no change does nothing. Look in the file to see
 what your image was built from.
 
-One thing it can't see is a base image that is only in a registry and not
+The steps after the image work the same way. Each one saves the settings
+that it used, such as the schedule or a queue's timeout, in a
+`.settings` file, and runs again if you change one.
+
+One thing a build can't see is a base image that is only in a registry and not
 on your machine. If you publish a new one, use `NOCACHE` (9.3).
 
 The second is **Docker's own layer cache**, which answers *once
@@ -1166,14 +1170,13 @@ packages, then the `cpm` install of your `cpanfile` dependencies (which
 runs only if the `cpanfile` changes, and then installs all of them from
 nothing, so the image has only what your distribution asks for), then
 the install of your distribution tarball, then the reinstall layer
-(9.4), then the copy onto the layer beneath. A change high in that order rebuilds only from that point up.
+(9.4), then the copy onto the layer beneath. A change high in that
+order rebuilds only from that point up.
 
-The practical consequence: to rebuild because your *code* or your
-settings changed, you don't do anything special. To rebuild when `make`
-can't see a change — because a module was republished under the same
-version, or you want to force a clean build — you either invalidate a sentinel
-(the `make` level) or bust Docker's layer cache (the Docker
-level). Those are the levers of the next two subsections.
+The practical consequence: when your *code* or your settings change, run
+`alr-builder build` and don't do anything special. You need the levers in
+the next two subsections only when a build can't see the change: a module
+was republished under the same version, or you want a clean build.
 
 ### 9.3 Forcing rebuilds: cache busting
 
@@ -1190,7 +1193,7 @@ rebuilds once: you don't have to repeat the value, and leaving it out the
 next time changes nothing.
 
 ```
-make image CACHE_BUST=$(date +%s)
+alr-builder build CACHE_BUST=$(date +%s)
 ```
 
 **`NOCACHE`** — the sledgehammer. Set it to `--no-cache` and `docker
@@ -1199,15 +1202,18 @@ the base OS up. Reach for it when you suspect the cache itself is
 stale or wrong, and accept that it's slow.
 
 ```
-make image NOCACHE=--no-cache
+alr-builder build NOCACHE=--no-cache
 ```
 
-**Removing a sentinel** operates one level up — it forces `docker
-build` to *run* again, though the build may still hit Docker's layer
-cache unless paired with one of the above:
+**`alr-builder clear-cache`** operates one level up. It forgets which
+steps are done, so the next build runs all of them and checks what is in
+AWS again. It creates only what is missing, and `docker build` may still
+use its layer cache. Use it if you deleted or changed something in AWS
+yourself:
 
 ```
-rm .cache/<function-name>/image && make image
+alr-builder clear-cache
+alr-builder build
 ```
 
 ### 9.4 `requires.reinstall`
@@ -1248,15 +1254,14 @@ repository the platform layer will occupy), and author a
 perl-lambda-base` and adds the stable artifacts. Then:
 
 ```
-make platform
+alr-builder run platform
 ```
 
 builds and pushes the platform image — and, importantly, clears the
 handler-image sentinels (`image`, `deploy`, `image-digest`,
-`lambda-function`, `lambda-configuration`) so the next `make
-lambda-pipeline` rebuilds your handler *on top of* the new
-platform. You don't usually run `make platform` by hand, though:
-`lambda-pipeline` builds the platform first whenever `PLATFORM_IMAGE`
+`lambda-function`, `lambda-configuration`) so the next build puts your
+handler *on top of* the new platform. You don't usually need to run it by
+hand, though: `alr-builder build` builds the platform first whenever `PLATFORM_IMAGE`
 is set and a `Dockerfile.platform` is present, so the layer is kept
 current as part of a normal deploy. The platform image is itself
 rebuilt only when `Dockerfile.platform` changes.
@@ -1371,7 +1376,7 @@ anywhere `cpm` can fetch from. You point ALRB at one with the
 index and its URL:
 
 ```
-make image RESOLVER=02packages,https://cpan.example.com/orepan2
+alr-builder build RESOLVER=02packages,https://cpan.example.com/orepan2
 ```
 
 That becomes `cpm --resolver
@@ -1422,7 +1427,7 @@ with `EXTRA_BUILD_PACKAGES`, appended to the builder stage's package
 install:
 
 ```
-make image EXTRA_BUILD_PACKAGES="libpq-dev libxml2-dev"
+alr-builder build EXTRA_BUILD_PACKAGES="libpq-dev libxml2-dev"
 ```
 
 At *run* time, an XS module needs the shared library itself — not the
@@ -1432,8 +1437,11 @@ At *run* time, an XS module needs the shared library itself — not the
 one):
 
 ```
-make image EXTRA_RUNTIME_PACKAGES="libpq5 libxml2"
+alr-builder build EXTRA_RUNTIME_PACKAGES="libpq5 libxml2"
 ```
+
+Put these in `config.mk` rather than typing them each time. The image is
+rebuilt whenever they change, and leaving one out is a change too.
 
 When a runtime library is shared across several functions, a platform
 layer (§9.5) is the better home — install it once in a
@@ -1571,13 +1579,14 @@ a policy afterward — uncomment a managed ARN, tighten a resource in
 `custom-policies.json` — re-apply without redeploying anything else:
 
 ```
-make update-policies              # both managed and inline
-make update-managed-policies      # just the file/profile
-make update-inline-policies       # just custom-policies.json
+alr-builder run update-policies            # both managed and inline
+alr-builder run update-managed-policies    # just the file/profile
+alr-builder run update-inline-policies     # just custom-policies.json
 ```
 
 Each removes the relevant sentinel and re-runs its attachment, so the
-change lands on the live role immediately.
+change lands on the live role immediately. `alr-builder build` also
+notices that either file changed.
 
 ### 11.6 What `check` verifies — and what it doesn't
 
@@ -1606,10 +1615,10 @@ absent.
 The first deploy is the interesting one; everything after is small,
 targeted changes to a function that already exists. This section
 covers those — code, configuration, policies, logs, and teardown — and
-doubles as a practical reference to the targets you'll reach for
-most. The through-line is the sentinel model from Section 9: almost
-every "update" target works by invalidating one sentinel and letting
-`make` redo exactly that step.
+doubles as a practical reference to the commands you'll reach for
+most. The through-line is the sentinel model from Section 9: for almost
+any change, `alr-builder build` finds what is different and redoes
+exactly those steps.
 
 ### 12.1 Deploying a code change
 
@@ -1619,10 +1628,10 @@ Change your handler, rebuild your distribution tarball, and run:
 alr-builder build
 ```
 
-or
+or, for only the image and the function's code:
 
 ```
-make update-function
+alr-builder run update-function
 ```
 
 The rebuilt tarball is what drives everything: it's newer than the
@@ -1636,37 +1645,38 @@ a new tarball, not the command.
 
 ### 12.2 Changing configuration
 
-To change memory or timeout, edit `lambda.yaml` (or `lambda.env`) and
-force the configuration step:
+To change memory, timeout or anything else about the function or its
+trigger, edit `lambda.yaml` (or `lambda.env`) and build:
 
 ```
 alr-builder build
 ```
 
-```
-make update-lambda-configuration
-```
-
-This re-applies memory and timeout to the live function from your
-current config. Remember the model from Section 7: if you keep a
+The steps that use a setting you changed run again and update what is in
+AWS. Remember the model from Section 7: if you keep a
 `lambda.yaml`, edit *that* — `lambda.env` is regenerated from it, and
 hand edits to `lambda.env` are overwritten.
 
-Changing a **trigger** setting — a schedule, a bucket, a queue
-parameter — is a different operation: re-run `make lambda-pipeline`,
-which is idempotent and re-provisions the trigger from your updated
-configuration. One caveat rooted in how AWS works: settings that
-*name* a resource identify it rather than reconfigure it. Renaming a
-queue in `lambda.yaml` doesn't rename the queue in AWS — it points the
-pipeline at a differently-named queue and creates that one, leaving
-the old behind. For changes to a resource's identity, tear down and
-redeploy; for changes to its parameters, re-running the pipeline is
-enough.
+Two things are left as you had them:
+
+- **A queue that existed before ALRB used it.** The first build doesn't
+  change it, and says which settings are different. It is updated once you
+  change a setting.
+- **A schedule that you disabled** with `alr-builder run
+  disable-eventbridge-rule`. It stays disabled when you change the
+  schedule, and the build says so.
+
+One caveat rooted in how AWS works: settings that *name* a resource
+identify it rather than reconfigure it. Renaming a queue in `lambda.yaml`
+doesn't rename the queue in AWS — it points the pipeline at a
+differently-named queue and creates that one, leaving the old one behind
+and still connected to your function. To change a name, tear down and
+redeploy.
 
 ### 12.3 Changing policies
 
 Covered in Section 11.5: edit the `policies` file or
-`custom-policies.json` and run `make update-policies` (or the
+`custom-policies.json` and run `alr-builder run update-policies` (or the
 `-managed`/`-inline` halves). The change lands on the live execution
 role immediately, with no need to touch the function itself.
 
@@ -1704,7 +1714,7 @@ ordering or a shared external resource demands serialization.
 To invoke the deployed function directly with a sample event:
 
 ```
-make invoke
+alr-builder run invoke
 ```
 
 `invoke` sends a sample event matching your `TRIGGER_TYPE` (resolving
@@ -1713,24 +1723,24 @@ prints the response — the fastest way to confirm a change works
 without waiting for the real trigger to fire. To send a specific
 event, drop a `payload-<trigger>.json` in the project or pass
 `PAYLOAD=your-file.json`. For a function exposing a streaming Function
-URL (see `alr-builder install --streaming`), `make test-streaming` exercises the streaming path with `curl`
-instead.
+URL (see `alr-builder install --streaming`), `alr-builder run
+test-streaming` exercises the streaming path with `curl` instead.
 
 ### 12.7 Tearing down versus cleaning
 
 Two commands look similar and do very different things. `alr-builder
-teardown` or `make lambda-teardown` removes the deployed **AWS resources** — the
-function, role, trigger wiring, log group — dispatched by trigger type
-and conservative about shared or stateful resources (Section 8):
-buckets, SNS topics, and your ALB survive. `make clean`, by contrast,
-touches **nothing in AWS** — it removes the local sentinel files (and
-local Docker build artifacts), which makes the pipeline "forget" what
-it has done so the next run rebuilds from scratch. Use `clean` to
-force a fresh local rebuild of a function you want to keep; use
-`lambda-teardown` to actually remove the function from your
-account. Confusing the two is harmless in one direction (a stray
-`clean` just causes a rebuild) and merely inconvenient in the other
-(`lambda-teardown` is reversible by re-running the pipeline).
+teardown` removes the deployed **AWS resources** — the function, role,
+trigger wiring, log group — dispatched by trigger type and conservative
+about shared or stateful resources (Section 8): buckets, SNS topics, and
+your ALB survive. `alr-builder clear-cache`, by contrast, touches
+**nothing in AWS** — it removes the local sentinel files, which makes
+the pipeline "forget" what it has done, so the next build runs every
+step again. Use `clear-cache` for a function you want to keep, when what
+ALRB remembers no longer matches what is in AWS; use `teardown` to
+actually remove the function from your account. Confusing the two is
+harmless in one direction (a stray `clear-cache` just makes the next
+build slower) and merely inconvenient in the other (you can build again
+after a teardown).
 
 ## 13. Troubleshooting
 
@@ -1739,7 +1749,7 @@ quickly. Read the logs first — set `LOG_LEVEL=debug` (Section 12.4)
 and the runtime becomes voluble about what it received and
 dispatched. Check the sentinels — `.cache/<function-name>/` shows
 exactly which pipeline step last completed, so a failed deploy tells
-you where it stopped. And isolate with `make invoke` — invoking
+you where it stopped. And isolate with `alr-builder run invoke` — invoking
 directly separates "my handler is broken" from "my trigger is
 misconfigured," because it exercises the function without the event
 source. The specific failures below are the ones that account for most
@@ -1840,7 +1850,7 @@ message, not an error.)
 
 ## 14. Reference
 
-### 14.1 Commands and make targets
+### 14.1 Commands and targets
 
 **`alr-builder`** (`alr-builder help` shows the options)
 
@@ -1859,12 +1869,26 @@ message, not an error.)
 **`alr-helper`** runs one step or looks at one resource, such as a queue, a
 bucket policy or a DNS record. `alr-helper help` lists its commands.
 
+The rest of this section lists the targets for `alr-builder run`. Run it
+without a target to see them.
+
+**If you prefer `make`**, the same targets work with it:
+
+```
+make -f Makefile.builder update-function
+```
+
+If your project's `Makefile` includes `project.mk`, plain `make
+update-function` works too. You don't get the progress display or a log,
+and `lambda.env` must exist and be current: `alr-builder` generates it from
+`lambda.yaml`, but `make` doesn't.
+
 **Primary**
 
 | Target | Does |
 |---|---|
-| `lambda-pipeline` | Provision the full stack for the configured `trigger.type` |
-| `lambda-teardown` | Deprovision the function and its trigger-type infrastructure |
+| `lambda-pipeline` | What `alr-builder build` runs: provision the full stack for the configured `trigger.type` |
+| `lambda-teardown` | What `alr-builder teardown` runs: deprovision the function and its trigger-type infrastructure |
 | `lambda-function` | Create the function (builds the image if needed) |
 | `update-function` | Rebuild and update the function's code to the latest image |
 | `lambda-configuration` | Apply memory/timeout (and ensure the log group) from config |
@@ -1873,7 +1897,7 @@ bucket policy or a DNS record. `alr-helper help` lists its commands.
 | `update-managed-policies` | Re-attach managed policies |
 | `update-inline-policies` | Re-apply the inline `custom-policies.json` |
 | `invoke` | Invoke the function with `$(PAYLOAD)` and print the response |
-| `clean` | Remove local sentinels and Docker artifacts (no AWS changes) |
+| `clean` | What `alr-builder clear-cache` runs: remove local sentinels (no AWS changes) |
 
 **Per-trigger pipelines** (each has a matching `…-teardown`)
 
@@ -1966,7 +1990,8 @@ updated ones.
 
 ### 14.3 Build and CLI variables
 
-Knobs set on the `make` command line or in `lambda.env`, not part of
+Knobs set on the command line (`alr-builder build NAME=value`), in
+`config.mk` or in `lambda.env`, not part of
 the `lambda.yaml` schema.
 
 | Variable | Default | Purpose |
@@ -1977,7 +2002,7 @@ the `lambda.yaml` schema.
 | `BUILDER_HOME` | `.` | Directory searched for the distribution tarball |
 | `DIST_NAME` | *(from `HANDLER_CLASS`)* | Distribution name used to match the tarball |
 | `DIST_TARBALL` | *(highest version)* | The `$(DIST_NAME)-VERSION.tar.gz` to build |
-| `PAYLOAD` | `payload-<trigger>.json` | Sample event for `make invoke`; resolves per `TRIGGER_TYPE` (local → framework → generic `payload.json`) |
+| `PAYLOAD` | `payload-<trigger>.json` | Sample event for `invoke`; resolves per `TRIGGER_TYPE` (local → framework → generic `payload.json`) |
 | `RESOLVER` | *(public CPAN)* | `cpm` DarkPAN resolver spec (§10.2) |
 | `BUILDER_IMAGE` | `debian:trixie-slim` | Optional build-stage base image for custom native dependencies; match the runtime Perl ABI and architecture |
 | `EXTRA_BUILD_PACKAGES` | *(none)* | Extra Debian packages, builder stage (§10.3) |
@@ -2029,34 +2054,42 @@ deploys, see Appendix B.
 # Appendix A — The rebuild matrix
 
 Section 9 explains *why* things rebuild; this is the lookup table for
-*what to run*. Find the thing you changed, run the command, and the
-listed steps rebuild (each pulling its own downstream steps along the
-sentinel chain). When in doubt, the universal escape hatch is at the
-bottom.
+*what to run*. For almost everything the answer is the same:
 
-| You changed… | Run | What rebuilds | Cache lever |
-|---|---|---|---|
-| Handler code (→ new tarball) | `make update-function` | image → push → digest → function code | — |
-| A dependency (→ new tarball metadata) | `make update-function` | cpanfile → image → … | — |
-| A module republished at the *same* version | `make update-function CACHE_BUST=$(date +%s)` | reinstall layer → image → … | `CACHE_BUST` |
-| `requires.reinstall` (bumped a version) | `make update-function` | reinstall layer → image → … | — |
-| `requires.reinstall` (same version, rebuilt) | `make update-function CACHE_BUST=$(date +%s)` | reinstall layer → image → … | `CACHE_BUST` |
-| A build variable (packages, `RESOLVER`, …) | `make update-function` | image → … | — |
-| The base image on your machine | `make update-function` | image → … | — |
-| `Dockerfile.platform` | `make lambda-pipeline` | platform image → (clears & rebuilds handler chain) | — |
-| `./Dockerfile` (overlay, `OVERLAY` set) | `make update-function` | overlay image → function | — |
-| Memory or timeout | `make update-lambda-configuration` | lambda-configuration | — |
-| A trigger setting (schedule, prefix, queue param) | `make lambda-pipeline` | the changed trigger step | — |
-| `policies` or `custom-policies.json` | `make update-policies` | managed / inline attachment | — |
-| `LOG_RETENTION` | `rm .cache/<fn>/log-group && make log-group` | log-group | — |
-| Nothing — want a guaranteed clean image | `make image NOCACHE=--no-cache` | every image layer | `NOCACHE` |
+```
+alr-builder build
+```
 
-**Universal escape hatch.** Every step is a sentinel file under
-`.cache/<function-name>/`. To force *any* single step to re-run
-regardless of the above, delete its sentinel and run its target: `rm
-.cache/<fn>/<step> && make <step>`. That works because a step is
-"done" only while its sentinel exists (§9.2) — removing it is how you
-tell `make` to do that one thing again.
+| You changed… | What runs again |
+|---|---|
+| Handler code (→ new tarball) | image → push → digest → function code |
+| A dependency (→ new tarball metadata) | cpanfile → image → … |
+| `requires.reinstall` (another version) | reinstall layer → image → … |
+| A build variable (packages, `RESOLVER`, …) | image → … |
+| The base image on your machine | image → … |
+| `Dockerfile.platform` | platform image → image → … |
+| `./Dockerfile` (overlay, `OVERLAY` set) | overlay image → function |
+| Memory, timeout or VPC | lambda-configuration |
+| A trigger setting (schedule, prefix, queue, priority, …) | the steps that use it |
+| `policies` or `custom-policies.json` | managed / inline attachment |
+| `LOG_RETENTION` | log-group |
+
+If you know what you changed, one target can be quicker, such as
+`alr-builder run update-function` for code or `alr-builder run
+update-policies` for policies.
+
+A build can't see these changes, so you have to say so:
+
+| What happened | Run |
+|---|---|
+| A module was republished at the *same* version | `alr-builder build CACHE_BUST=$(date +%s)`, with the module in `requires.reinstall` |
+| The base image changed in a registry, and not on your machine | `alr-builder build NOCACHE=--no-cache` |
+| You want a guaranteed clean image | `alr-builder build NOCACHE=--no-cache` |
+| You deleted or changed something in AWS yourself | `alr-builder clear-cache`, then `alr-builder build` |
+
+**To run one step again,** delete its sentinel, `.cache/<function-name>/<step>`,
+and build. That works because a step is "done" only while its sentinel
+exists (§9.2).
 
 ---
 

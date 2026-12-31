@@ -39,6 +39,7 @@
   * [Triggers](#triggers)
   * [Function URL / streaming](#function-url--streaming)
 * [MAKEFILE TARGETS](#makefile-targets)
+  * [If you prefer make](#if-you-prefer-make)
   * [Primary Targets](#primary-targets)
   * [Per-trigger Pipelines](#per-trigger-pipelines)
   * [Event Trigger and Function URL Targets](#event-trigger-and-function-url-targets)
@@ -253,15 +254,13 @@ policies, custom inline IAM policies may also be provided. See
     alr-builder build                          # abbreviation
 
 Builds and provisions the Lambda for the configured `TRIGGER_TYPE` by
-running the framework's pipeline (`make -f Makefile.builder
-lambda-pipeline`). Run it from a configured project directory.  Before
+running the framework's pipeline (the `lambda-pipeline` target). Run it from a configured project directory.  Before
 invoking the build pipeline, `alr-builder` ensures `lambda.env`
 reflects the current `lambda.yml`, when that workflow is in use.
 The build requires a configured function name and will abort if
 `FUNCTION_NAME` is unset.
 
-This is the recommended way to build. Over a bare `make lambda-pipeline`
-it adds:
+While the pipeline runs you get:
 
 - live, per-step progress rendered as the pipeline runs;
 - a timestamped build log at
@@ -648,10 +647,9 @@ policies automatically. The deploying principal must also be permitted
 to describe the referenced EC2 network resources.
 
 For an existing function, edit the YAML and run `alr-builder build-lambda`
-or regenerate `lambda.env` with `alr-builder check-env-file` and run
-`make update-lambda-configuration`. VPC changes can take several minutes;
+or `alr-builder run update-lambda-configuration`. VPC changes can take several minutes;
 the VPC pipeline waits up to 300 seconds by default (`VPC_WAIT` overrides
-this in make). Omitting the VPC block does not detach an existing function.
+this). Omitting the VPC block does not detach an existing function.
 To detach explicitly, remove the VPC settings from the YAML, regenerate
 `lambda.env`, and use `alr-helper update-function-configuration`
 with a JSON file containing `VpcConfig` with empty `SubnetIds` and
@@ -819,7 +817,7 @@ name, memory, timeout, schedule, and so on - as needed. Run `alr-builder
 check-env-file` to confirm nothing required is still missing (see
 ["CONFIGURATION"](#configuration)).
 5. **Build a CPAN distribution** - turn your handler into a standard CPAN
-distribution and produce a tarball. `make image` resolves
+distribution and produce a tarball. The build resolves
 `DIST_TARBALL` to the highest version of `$(DIST_NAME)-VERSION.tar.gz` in
 `$(BUILDER_HOME)`, where `DIST_NAME` comes from that distribution's
 `META.json`.
@@ -850,11 +848,11 @@ source for your trigger type in one command:
 
 7. **Test**:
 
-        make invoke          # or: make test-streaming (Function URL)
+        alr-builder run invoke            # or: test-streaming (Function URL)
 
-8. **Deploy subsequent changes**:
+8. **Deploy subsequent changes** to your code, `lambda.yml` or `policies`:
 
-        make update-function
+        alr-builder build
 
 9. **Tear down** when finished:
 
@@ -862,7 +860,7 @@ source for your trigger type in one command:
 
 ## Phase 1 - Build the container image
 
-`make image` requires a CPAN distribution tarball
+The image requires a CPAN distribution tarball
 (`$(DIST_NAME)-VERSION.tar.gz`) to already exist in `$(BUILDER_HOME)` - see
 Workflow step 5.
 
@@ -878,9 +876,10 @@ shared dependencies). Enabled by setting `PLATFORM_IMAGE` and providing a
 `Dockerfile.platform`; see the `platform` target.
 - **handler** - your distribution, installed on top with `cpm`.
 
-The framework Dockerfile handles all of this. Build with:
+The framework Dockerfile handles all of this. `alr-builder build` builds
+the image. To build only the image:
 
-    make image
+    alr-builder run image
 
 The builder stage installs your distribution and its prerequisites with
 `cpm` (resolving through `RESOLVER` if a DarkPAN is configured), then the
@@ -906,7 +905,7 @@ a dedicated layer. Because that layer is otherwise cached, change
 ## Phase 2 - Provision function and event source
 
 `alr-builder build` is the single entry point. It runs the
-`make lambda-pipeline` target - adding live progress and a timestamped
+`lambda-pipeline` target - adding live progress and a timestamped
 build log at `.cache/<function-name>/build.log` - which:
 
 1. builds the platform image first if `PLATFORM_IMAGE` is set and a
@@ -923,9 +922,9 @@ The build pipeline is designed to be idempotent. Build state is
 tracked by sentinel files under `.cache/$(FUNCTION_NAME)`, so
 re-running skips work that is already done.
 
-To deploy a code change:
+To deploy a code change and nothing else:
 
-    make update-function
+    alr-builder run update-function
 
 This rebuilds the image, pushes to ECR using the image digest (never
 `:latest`), and updates the function code - and, if `OVERLAY` is set,
@@ -935,7 +934,7 @@ rebuilds and re-applies the overlay.
 
     alr-builder teardown
 
-Runs the `make lambda-teardown` target, which removes the local handler
+Runs the `lambda-teardown` target, which removes the local handler
 Docker images, dispatches on `TRIGGER_TYPE` to the matching teardown,
 removes the handler ECR repository, removes the overlay (if `OVERLAY` is
 set), and deletes the CloudWatch log group.
@@ -973,8 +972,8 @@ Two mechanisms control the Lambda execution role's permissions:
     present, is applied as an inline role policy named `custom-policies`. Use
     this to scope permissions to a specific bucket, queue, or topic ARN.
 
-    Apply changes at any time with `make update-policies` (managed + inline),
-    or `make update-managed-policies` / `make update-inline-policies`
+    Apply changes at any time with `alr-builder run update-policies` (managed +
+    inline), or `update-managed-policies` / `update-inline-policies`
     individually.
 
     **Example `custom-policies.json` File**
@@ -1006,8 +1005,8 @@ _Note:_ Receiving an event from a service does not automatically grant
 your handler permission to call that service's APIs. An S3 trigger allows
 Lambda to invoke your function - it does not allow your function to read
 or write S3 objects. Add the appropriate managed policy ARN to `policies`,
-or scope a specific resource in `custom-policies.json`, then re-run
-`make update-policies`.
+or scope a specific resource in `custom-policies.json`, then run
+`alr-builder run update-policies`.
 
 # MAKEFILE VARIABLES
 
@@ -1076,7 +1075,7 @@ types.
 
 - `PAYLOAD`
 
-    Payload file for `make invoke`. Default: `payload-$(TRIGGER_TYPE).json` in
+    Payload file for `invoke`. Default: `payload-$(TRIGGER_TYPE).json` in
     your project, or a sample that comes with the builder.
 
 ## Build
@@ -1094,7 +1093,7 @@ types.
 
 - `PLATFORM_REPO`
 
-    ECR repository for the image that `make platform` builds. Default:
+    ECR repository for the image that `platform` builds. Default:
     `$(PLATFORM_IMAGE)`.
 
 - `OVERLAY`
@@ -1193,10 +1192,25 @@ These are not in `lambda.yml`. Set them on the command line, for example
 
     Lambda Function URL invoke mode. Default: `RESPONSE_STREAM`.
 
-`make test-streaming` needs a handler that returns a code reference for a
+`test-streaming` needs a handler that returns a code reference for a
 Function URL request. `alr-builder install --streaming` creates one.
 
 # MAKEFILE TARGETS
+
+Run a target with `alr-builder run`:
+
+    alr-builder run update-function
+
+## If you prefer make
+
+The same targets work with `make -f Makefile.builder`, or with plain
+`make` if your project's `Makefile` includes `project.mk`:
+
+    make -f Makefile.builder update-function
+
+You don't get the progress display or a log, and `lambda.env` must exist
+and be current. `alr-builder` generates it from `lambda.yml`, but `make`
+doesn't.
 
 ## Primary Targets
 
@@ -1205,13 +1219,13 @@ Function URL request. `alr-builder install --streaming` creates one.
     Provision everything for the configured `TRIGGER_TYPE`: platform image
     (if applicable), handler image, ECR push, IAM role and policies, function,
     memory/timeout, log-group retention, the event-source wiring, and the
-    overlay (if `OVERLAY` is set). This is the target to run - and to re-run
-    after editing `lambda.yml`/`lambda.env`.
+    overlay (if `OVERLAY` is set). `alr-builder build` runs this target.
 
 - `lambda-teardown`
 
     Deprovision the function and its trigger-type infrastructure, remove the
-    overlay (if set), and delete the log group.
+    overlay (if set), and delete the log group. `alr-builder teardown` runs this
+    target.
 
 - `lambda-function`
 
@@ -1241,7 +1255,8 @@ Function URL request. `alr-builder install --streaming` creates one.
 
 - `clean`
 
-    Remove local sentinel files. AWS resources are not affected.
+    Remove local sentinel files. AWS resources are not affected. `alr-builder
+    clear-cache` runs this target.
 
 ## Per-trigger Pipelines
 

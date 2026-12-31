@@ -170,6 +170,40 @@ subtest 'make' => sub {
 };
 
 ########################################################################
+subtest 'alr-builder runs the targets' => sub {
+########################################################################
+  my %targets = map { $_ => 1 } map { read_file($_) =~ /^([[:lower:]][\w-]*):/xsmg } glob "$share/*.mk";
+  my $names   = join q{|}, map {quotemeta} reverse sort keys %targets;
+
+  my $builder = $INC{'Amazon/Lambda/Runtime/Builder.pm'};
+
+  my %docs = (
+    'Builder.pm'  => source('Amazon::Lambda::Runtime::Builder')->{pod},
+    'Tutorial.pm' => read_file( $builder =~ s/[.]pm\z//xsmr . '/Tutorial.pm' ),
+    'README.md'   => read_file("$share/README.md"),  # in the tarball this is made from the POD
+  );
+
+  if ( -e "$share/../GETTING-STARTED.md" ) {
+    $docs{'GETTING-STARTED.md'} = read_file("$share/../GETTING-STARTED.md");
+  }
+
+  foreach my $name ( sort keys %docs ) {
+    my $text = $docs{$name};
+
+    is_none( [ grep { !$targets{$_} } $text =~ /alr-builder\s+run\s+([[:lower:]][\w-]*)/xsmg ], "$name: targets that do not exist" );
+
+    # for people who like make
+    $text =~ s/^=head2\sIf\syou\sprefer\smake\n.+?(?=^=head)//xsm;
+    $text =~ s/^[#]+\sIf\syou\sprefer\smake\n.+?(?=^[#])//xsm;
+    $text =~ s/^[*][*]If\syou\sprefer\s`make`.+?(?=^[*][*])//xsm;
+
+    is_none( [ $text =~ /\b(make\s+(?:-f\s+\S+\s+)?(?:$names))\b/xsmg ], "$name: make instead of alr-builder" );
+  }
+
+  done_testing;
+};
+
+########################################################################
 subtest 'lambda.yml' => sub {
 ########################################################################
   my $file = "$share/../GETTING-STARTED.md";

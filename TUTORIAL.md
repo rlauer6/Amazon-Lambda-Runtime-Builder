@@ -239,10 +239,10 @@ Trigger the lambda by dropping a file in the bucket you named in Step 4:
 `s3://my-input-bucket/incoming/hello.txt` instead - otherwise nothing
 fires.)
 
-You can also invoke the function directly with the canned event using
-make invoke when you want to test the handler without touching S3.
+You can also invoke the function directly with a sample event when you want
+to test the handler without touching S3.
 
-    make invoke
+    alr-builder run invoke
 
 Either way, the proof is in the logs - the `s3://bucket/key (N bytes)` line
 your handler wrote, or the fuller dump if you kept the shipped stub. View them

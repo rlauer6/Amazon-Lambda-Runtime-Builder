@@ -1,5 +1,17 @@
 Sun Dec 27 17:04:40 2026  Rob Lauer  <rclauer@gmail.com>
 
+	[1.8.0-24]:
+	* GETTING-STARTED.md
+	- use alr-builder for every command
+	- new section "If you prefer make"
+	- correct "what to run when"
+	- clean does not remove Docker images
+	* lib/Amazon/Lambda/Runtime/Builder.pm.in: pod, likewise
+	* lib/Amazon/Lambda/Runtime/Builder/Tutorial.pm.in: likewise
+	* share/README.md: likewise
+	* share/eventbridge.mk: name the right command in a message
+	* t/docs.t: check the targets that the docs name
+
 	[1.8.0-23]:
 	* share/Makefile.mk
 	(%.settings): new, a step runs again if its settings change

@@ -66,7 +66,7 @@ $(CACHE_DIR)/lambda-eventbridge-trigger: $(CACHE_DIR)/lambda-eventbridge-permiss
 	echo "$$trigger" > $@ || { rm -f $@ && alr-helper report-step $@ done fail; exit 1; }; \
 	chmod 444 $@; \
 	echo "$(RULE_NAME) running...$(SCHEDULE_EXPRESSION). To delete rule:"; \
-	echo "make delete-eventbridge-rule"
+	echo "alr-builder run delete-eventbridge-rule"
 	alr-helper report-step $@ done ok
 
 .PHONY: disable-eventbridge-rule

@@ -1388,15 +1388,13 @@ L</Inline custom policies>.
   alr-builder build                          # abbreviation
 
 Builds and provisions the Lambda for the configured C<TRIGGER_TYPE> by
-running the framework's pipeline (C<make -f Makefile.builder
-lambda-pipeline>). Run it from a configured project directory.  Before
+running the framework's pipeline (the C<lambda-pipeline> target). Run it from a configured project directory.  Before
 invoking the build pipeline, C<alr-builder> ensures C<lambda.env>
 reflects the current C<lambda.yml>, when that workflow is in use.
 The build requires a configured function name and will abort if
 C<FUNCTION_NAME> is unset.
 
-This is the recommended way to build. Over a bare C<make lambda-pipeline>
-it adds:
+While the pipeline runs you get:
 
 =over 4
 
@@ -1816,10 +1814,9 @@ policies automatically. The deploying principal must also be permitted
 to describe the referenced EC2 network resources.
 
 For an existing function, edit the YAML and run C<alr-builder build-lambda>
-or regenerate C<lambda.env> with C<alr-builder check-env-file> and run
-C<make update-lambda-configuration>. VPC changes can take several minutes;
+or C<alr-builder run update-lambda-configuration>. VPC changes can take several minutes;
 the VPC pipeline waits up to 300 seconds by default (C<VPC_WAIT> overrides
-this in make). Omitting the VPC block does not detach an existing function.
+this). Omitting the VPC block does not detach an existing function.
 To detach explicitly, remove the VPC settings from the YAML, regenerate
 C<lambda.env>, and use C<alr-helper update-function-configuration>
 with a JSON file containing C<VpcConfig> with empty C<SubnetIds> and
@@ -2001,7 +1998,7 @@ L</CONFIGURATION>).
 =item 5.
 
 B<Build a CPAN distribution> - turn your handler into a standard CPAN
-distribution and produce a tarball. C<make image> resolves
+distribution and produce a tarball. The build resolves
 C<DIST_TARBALL> to the highest version of C<$(DIST_NAME)-VERSION.tar.gz> in
 C<$(BUILDER_HOME)>, where C<DIST_NAME> comes from that distribution's
 C<META.json>.
@@ -2036,13 +2033,13 @@ source for your trigger type in one command:
 
 B<Test>:
 
-  make invoke          # or: make test-streaming (Function URL)
+  alr-builder run invoke            # or: test-streaming (Function URL)
 
 =item 8.
 
-B<Deploy subsequent changes>:
+B<Deploy subsequent changes> to your code, C<lambda.yml> or C<policies>:
 
-  make update-function
+  alr-builder build
 
 =item 9.
 
@@ -2054,7 +2051,7 @@ B<Tear down> when finished:
 
 =head2 Phase 1 - Build the container image
 
-C<make image> requires a CPAN distribution tarball
+The image requires a CPAN distribution tarball
 (C<$(DIST_NAME)-VERSION.tar.gz>) to already exist in C<$(BUILDER_HOME)> - see
 Workflow step 5.
 
@@ -2076,9 +2073,10 @@ C<Dockerfile.platform>; see the C<platform> target.
 
 =back
 
-The framework Dockerfile handles all of this. Build with:
+The framework Dockerfile handles all of this. C<alr-builder build> builds
+the image. To build only the image:
 
-  make image
+  alr-builder run image
 
 The builder stage installs your distribution and its prerequisites with
 C<cpm> (resolving through C<RESOLVER> if a DarkPAN is configured), then the
@@ -2104,7 +2102,7 @@ C<CACHE_BUST> (or the file's contents) to force it to re-run.
 =head2 Phase 2 - Provision function and event source
 
 C<alr-builder build> is the single entry point. It runs the
-C<make lambda-pipeline> target - adding live progress and a timestamped
+C<lambda-pipeline> target - adding live progress and a timestamped
 build log at C<.cache/E<lt>function-nameE<gt>/build.log> - which:
 
 =over 4
@@ -2133,9 +2131,9 @@ The build pipeline is designed to be idempotent. Build state is
 tracked by sentinel files under C<.cache/$(FUNCTION_NAME)>, so
 re-running skips work that is already done.
 
-To deploy a code change:
+To deploy a code change and nothing else:
 
-  make update-function
+  alr-builder run update-function
 
 This rebuilds the image, pushes to ECR using the image digest (never
 C<:latest>), and updates the function code - and, if C<OVERLAY> is set,
@@ -2145,7 +2143,7 @@ rebuilds and re-applies the overlay.
 
   alr-builder teardown
 
-Runs the C<make lambda-teardown> target, which removes the local handler
+Runs the C<lambda-teardown> target, which removes the local handler
 Docker images, dispatches on C<TRIGGER_TYPE> to the matching teardown,
 removes the handler ECR repository, removes the overlay (if C<OVERLAY> is
 set), and deletes the CloudWatch log group.
@@ -2185,8 +2183,8 @@ A C<custom-policies.json> (C<CUSTOM_POLICIES_FILE>) document, if
 present, is applied as an inline role policy named C<custom-policies>. Use
 this to scope permissions to a specific bucket, queue, or topic ARN.
 
-Apply changes at any time with C<make update-policies> (managed + inline),
-or C<make update-managed-policies> / C<make update-inline-policies>
+Apply changes at any time with C<alr-builder run update-policies> (managed +
+inline), or C<update-managed-policies> / C<update-inline-policies>
 individually.
 
 B<Example F<custom-policies.json> File>
@@ -2220,8 +2218,8 @@ I<Note:> Receiving an event from a service does not automatically grant
 your handler permission to call that service's APIs. An S3 trigger allows
 Lambda to invoke your function - it does not allow your function to read
 or write S3 objects. Add the appropriate managed policy ARN to C<policies>,
-or scope a specific resource in C<custom-policies.json>, then re-run
-C<make update-policies>.
+or scope a specific resource in C<custom-policies.json>, then run
+C<alr-builder run update-policies>.
 
 =head1 MAKEFILE VARIABLES
 
@@ -2292,7 +2290,7 @@ ignored.
 
 =item C<PAYLOAD>
 
-Payload file for C<make invoke>. Default: C<payload-$(TRIGGER_TYPE).json> in
+Payload file for C<invoke>. Default: C<payload-$(TRIGGER_TYPE).json> in
 your project, or a sample that comes with the builder.
 
 =back
@@ -2314,7 +2312,7 @@ Dockerfile's own default, C<perl-lambda-base:latest>.
 
 =item C<PLATFORM_REPO>
 
-ECR repository for the image that C<make platform> builds. Default:
+ECR repository for the image that C<platform> builds. Default:
 C<$(PLATFORM_IMAGE)>.
 
 =item C<OVERLAY>
@@ -2431,10 +2429,25 @@ Lambda Function URL invoke mode. Default: C<RESPONSE_STREAM>.
 
 =back
 
-C<make test-streaming> needs a handler that returns a code reference for a
+C<test-streaming> needs a handler that returns a code reference for a
 Function URL request. C<alr-builder install --streaming> creates one.
 
 =head1 MAKEFILE TARGETS
+
+Run a target with C<alr-builder run>:
+
+  alr-builder run update-function
+
+=head2 If you prefer make
+
+The same targets work with C<make -f Makefile.builder>, or with plain
+C<make> if your project's F<Makefile> includes F<project.mk>:
+
+  make -f Makefile.builder update-function
+
+You don't get the progress display or a log, and C<lambda.env> must exist
+and be current. C<alr-builder> generates it from C<lambda.yml>, but C<make>
+doesn't.
 
 =head2 Primary Targets
 
@@ -2445,13 +2458,13 @@ Function URL request. C<alr-builder install --streaming> creates one.
 Provision everything for the configured C<TRIGGER_TYPE>: platform image
 (if applicable), handler image, ECR push, IAM role and policies, function,
 memory/timeout, log-group retention, the event-source wiring, and the
-overlay (if C<OVERLAY> is set). This is the target to run - and to re-run
-after editing C<lambda.yml>/C<lambda.env>.
+overlay (if C<OVERLAY> is set). C<alr-builder build> runs this target.
 
 =item C<lambda-teardown>
 
 Deprovision the function and its trigger-type infrastructure, remove the
-overlay (if set), and delete the log group.
+overlay (if set), and delete the log group. C<alr-builder teardown> runs this
+target.
 
 =item C<lambda-function>
 
@@ -2481,7 +2494,8 @@ C<lambda-policies> attaches them only if that hasn't been done.
 
 =item C<clean>
 
-Remove local sentinel files. AWS resources are not affected.
+Remove local sentinel files. AWS resources are not affected. C<alr-builder
+clear-cache> runs this target.
 
 =back
 
