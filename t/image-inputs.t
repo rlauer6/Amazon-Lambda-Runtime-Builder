@@ -92,7 +92,7 @@ write_file( "$dir/bin/alr-helper", "#!/bin/bash\nexit 0\n" );
 write_file( "$dir/bin/docker", <<'END_OF_SCRIPT' );
 #!/bin/bash
 case "$1 $2" in
-  "build "*)         echo "$*" >> builds; exit ${BUILD_STATUS:-0} ;;
+  "build "*)         echo "$*" >> builds; printf '%s\n' "$@" > arguments; exit ${BUILD_STATUS:-0} ;;
   "image inspect")   [[ -n "$BASE_ID" ]] || exit 1; echo "$BASE_ID ${!#}" ;;
   "inspect "*)       echo "an image" ;;
 esac
@@ -174,6 +174,23 @@ subtest 'NOCACHE' => sub {
   my ( $status, $output, @builds ) = run_make( 'twice', 'NOCACHE=--no-cache' );
   is( scalar @builds, 1, 'a pipeline builds once' )
     or diag($output);
+};
+
+########################################################################
+subtest 'RESOLVER' => sub {
+########################################################################
+  my $resolver = '02packages,https://cpan.example.com/orepan2';
+
+  foreach my $value ( $resolver, q{} ) {
+    builds( 1, "'$value'", $value ? "RESOLVER=$value" : () );
+
+    open my $fh, '<', "$dir/arguments"
+      or die $OS_ERROR;
+
+    my @arguments = map { chomp; $_ } <$fh>;
+
+    is_deeply( [ grep {/resolver|02packages/xsmi} @arguments ], ["RESOLVER=$value"], 'one argument, without quotes' );
+  }
 };
 
 ########################################################################

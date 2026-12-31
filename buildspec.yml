@@ -10,7 +10,6 @@ extra-files:
   -
     share:
       - README.md
-      - share/build-mirrors
       - share/Dockerfile
       - share/MANIFEST.json
       - share/Handler.pm.tmpl

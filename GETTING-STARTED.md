@@ -1358,16 +1358,10 @@ no way for the image's dependencies to drift from your distribution's.
 ### 10.2 Where dependencies resolve: CPAN and the DarkPAN
 
 By default, `cpm` resolves those prerequisites against public
-CPAN. For many functions that's fine. But two situations push you
-toward a private mirror — a *DarkPAN* — and ALRB is built with that in
-mind:
-
-- You depend on modules that aren't on CPAN: your own distributions, a
-  client's, or forks you maintain.
-- You want builds to be *reproducible* — pinned to a known index
-  rather than whatever CPAN served the day you built — which matters
-  for a serverless artifact you may need to rebuild identically months
-  later.
+CPAN. For many functions that's fine. But if you depend on modules that
+aren't on CPAN — your own distributions, a client's, or forks you
+maintain — you need a private mirror, a *DarkPAN*, and ALRB is built with
+that in mind.
 
 A DarkPAN is just a CPAN-shaped mirror: an index
 (`02packages.details.txt`) over a tree of distribution tarballs, which
@@ -1381,10 +1375,14 @@ make image RESOLVER=02packages,https://cpan.example.com/orepan2
 ```
 
 That becomes `cpm --resolver
-02packages,https://cpan.example.com/orepan2`, so your own and CPAN's
-modules resolve through the same mirror in one pass. Set it once in
-`lambda.env` (or `lambda.yaml`) and every build — handler, reinstall
-layer, and all — resolves through your DarkPAN. This is also the seam
+02packages,https://cpan.example.com/orepan2`. `cpm` looks for each module
+in your DarkPAN first, and on public CPAN if it isn't there. So a DarkPAN
+adds modules, but it doesn't pin the versions of the ones that come from
+CPAN. To pin one, put it in your DarkPAN, or require an exact version of
+it (`== 1.23`) in your distribution.
+
+Set it once in `config.mk` (Section 7) and every build — handler,
+reinstall layer, and all — uses your DarkPAN. This is also the seam
 that connects ALRB to the rest of the ecosystem: the same
 OrePAN2-on-S3 DarkPAN you publish your distributions to is the one
 your Lambda images install from.

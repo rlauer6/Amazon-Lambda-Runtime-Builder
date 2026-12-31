@@ -62,8 +62,7 @@ EXTRA_BUILD_PACKAGES   ?=
 # libraries (ex: libssl, etc)
 EXTRA_RUNTIME_PACKAGES ?=
 
-# Used to set a DarkPAN (ex:
-# 02packages,https://cpan.openbedrock.net/orepan2)
+# A DarkPAN to use before CPAN (ex: 02packages,https://cpan.example.com/orepan2)
 RESOLVER               ?=
 PLATFORM_IMAGE         ?=
 LOG_RETENTION          ?= 1
@@ -201,9 +200,6 @@ $(CACHE_DIR)/image: \
 	cp $(CACHE_DIR)/cpanfile $$buildctx/; \
 	cp $(DIST_TARBALL) $$buildctx/; \
         test -e requires.reinstall && cp requires.reinstall $$buildctx/; \
-	if [[ -n "$(RESOLVER)" ]]; then \
-	  resolver="--build-arg RESOLVER=\"--resolver $(RESOLVER)\""; \
-	fi; \
 	cache_bust="$$(sed -n 's/^CACHE_BUST=//p' $(CACHE_DIR)/image-inputs)"; \
 	alr-helper report-step $@ docker-build start; \
 	docker build $(NOCACHE) \
@@ -214,7 +210,7 @@ $(CACHE_DIR)/image: \
 	  --build-arg EXTRA_BUILD_PACKAGES="$(EXTRA_BUILD_PACKAGES)" \
 	  --build-arg EXTRA_RUNTIME_PACKAGES="$(EXTRA_RUNTIME_PACKAGES)" \
 	  $$(test -n "$(PLATFORM_IMAGE)" && echo "--build-arg PLATFORM_IMAGE=$(PLATFORM_IMAGE)") \
-	  $$resolver \
+	  --build-arg RESOLVER="$(RESOLVER)" \
 	  -f $$buildctx/Dockerfile -t $(REPO_NAME) $$buildctx 2>&1 || { \
 	    rm -f $@; \
 	    alr-helper report-step $@ docker-build fail; \

@@ -1,5 +1,21 @@
 Sun Dec 27 17:04:40 2026  Rob Lauer  <rclauer@gmail.com>
 
+	[1.8.0-20]:
+	* share/Makefile.mk: pass RESOLVER to docker as one argument
+	* share/Dockerfile: use CPAN unless RESOLVER is set
+	* share/build-mirrors: removed
+	* share/MANIFEST.json, buildspec.yml: -build-mirrors
+	* share/help.mk: RESOLVER
+	* GETTING-STARTED.md: docs
+
+	[code]:
+	* lib/Amazon/Lambda/Runtime/Builder.pm.in: pod
+
+	[tests]:
+	* t/builder-image.t, t/image-inputs.t: RESOLVER
+	* t/install.t: -build-mirrors
+
+
 	[1.8.0-19]:
 	* share/Dockerfile
 	- install in an empty directory, cache only the downloads

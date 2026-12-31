@@ -1,7 +1,6 @@
 {
     "files": {
-        "Makefile.builder": { "dest": "Makefile.builder", "overwrite": "always" },
-        "build-mirrors" : { "dest": "build-mirrors"}
+        "Makefile.builder": { "dest": "Makefile.builder", "overwrite": "always" }
     },
     "templates": [
         "Handler.pm.tmpl",

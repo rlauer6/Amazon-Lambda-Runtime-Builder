@@ -27,7 +27,7 @@ help: ## show this help message
 	@echo "  EXTRA_BUILD_PACKAGES=pkgs       additional Debian packages for builder stage"
 	@echo "  EXTRA_RUNTIME_PACKAGES=pkgs     additional Debian packages for runtime stage"
 	@echo "  CACHE_BUST=value                a new value reinstalls the modules in requires.reinstall"
-	@echo "  RESOLVER=url                    cpm DarkPAN resolver URL"
+	@echo "  RESOLVER=02packages,url         a DarkPAN to use before CPAN"
 	@echo "  NOCACHE=--no-cache              build the image without the Docker cache"
 	@echo ""
 	@echo "Trigger variables:"

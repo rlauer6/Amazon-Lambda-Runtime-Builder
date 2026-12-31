@@ -75,7 +75,26 @@ subtest 'modules' => sub {
     like( $install, qr/\s--use-install-command\s/xsm,       'runs postambles' );
     like( $install, qr/\s-L\s\/usr\/src\/app\/local\s/xsm,  'where the image has them' );
     like( $install, qr/\s--show-build-log-on-failure\s/xsm, 'says why it fails' );
+
+    foreach my $resolver ( q{}, '02packages,https://cpan.example.com/orepan2' ) {
+      local $ENV{RESOLVER} = $resolver;
+
+      open my $sh, '-|', 'sh', '-c', qq{cpm() { printf '%s\\n' "\$@"; }; cat() { :; }; $install}
+        or die "sh: $OS_ERROR";
+
+      my $arguments = join q{}, <$sh>;
+      close $sh or die "close sh: $OS_ERROR";
+
+      if ($resolver) {
+        like( $arguments, qr/^--resolver\n\Q$resolver\E$/xsm, 'uses RESOLVER' );
+      }
+      else {
+        unlike( $arguments, qr/resolver|^$/xsm, 'uses CPAN' );
+      }
+    }
   }
+
+  unlike( $dockerfile, qr/https?:\/\/cpan/xsm, 'does not have a mirror of its own' );
 
   # Functions share a cache, so there must be no installed modules in it
   my @caches = $dockerfile =~ /--mount=type=cache,target=(\S+)/xsmg;

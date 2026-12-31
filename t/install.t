@@ -162,7 +162,6 @@ foreach my $type ( sort keys %EVENTS ) {
     is_deeply(
       files($root),
       [ sort 'Makefile.builder',
-        'build-mirrors',
         'lambda.yml',
         "lib/$app/Lambda/Handler.pm",
         "lib/$app/Lambda/Handler/Event/$EVENTS{$type}.pm",

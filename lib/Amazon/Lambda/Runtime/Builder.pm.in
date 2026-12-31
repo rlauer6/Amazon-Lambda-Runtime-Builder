@@ -1254,7 +1254,7 @@ with C<s3-direct>. It creates only the files for that trigger:
   lib/MyApp/Lambda/Handler/Event/S3.pm   - your code goes in on_s3_event
   lambda.yml                             - configuration
   policies                               - AWS managed policies for the role
-  Makefile.builder, project.mk, build-mirrors
+  Makefile.builder, project.mk
 
 With C<--streaming> the handler also has an example of a streaming response
 for a Function URL. See L</Function URL E<sol> streaming>.
@@ -1824,7 +1824,7 @@ already there. Otherwise add it yourself:
   # config.mk
   AWS_PROFILE = my-profile
   AWS_ACCOUNT = 123456789012
-  RESOLVER    = 02packages,https://cpan.openbedrock.net/orepan2
+  RESOLVER    = 02packages,https://cpan.example.com/orepan2
 
 Because it loads first, anything set here is a default that C<lambda.env>
 and the environment can still override (C<Makefile.mk> uses C<?=> for the
@@ -2189,9 +2189,9 @@ your project, or a sample that comes with the builder.
 
 =item C<RESOLVER>
 
-DarkPAN resolver passed to C<cpm> (e.g.
-C<02packages,https://cpan.openbedrock.net/orepan2>). Default: unset (public
-CPAN).
+A DarkPAN for C<cpm> to use when it builds the image, such as
+C<02packages,https://cpan.example.com/orepan2>. C<cpm> looks for a module
+there first, and then on CPAN. Default: unset (only CPAN).
 
 =item C<PLATFORM_IMAGE>
 

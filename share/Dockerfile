@@ -15,7 +15,8 @@ ARG BUILDER_IMAGE=debian:trixie-slim
 FROM ${BUILDER_IMAGE} AS builder
 ########################################################################
 
-ARG RESOLVER="--resolver 02packages,https://cpan.openbedrock.net/orepan2"
+# cpm looks here first, then on CPAN
+ARG RESOLVER=""
 ARG EXTRA_BUILD_PACKAGES=""
 ARG DIST_TARBALL=""
 
@@ -38,11 +39,11 @@ COPY cpanfile /usr/src/app
 # distribution's postamble only if it has --use-install-command.
 RUN --mount=type=cache,target=/root/.perl-cpm/cache \
   cpm install --show-build-log-on-failure --use-install-command \
-    -L /usr/src/app/local ${RESOLVER}
+    -L /usr/src/app/local ${RESOLVER:+--resolver "${RESOLVER}"}
 
 COPY ${DIST_TARBALL} /usr/src/app/
 RUN cpm install --show-build-log-on-failure --use-install-command \
-    -L /usr/src/app/local ${RESOLVER} ${DIST_TARBALL}
+    -L /usr/src/app/local ${RESOLVER:+--resolver "${RESOLVER}"} ${DIST_TARBALL}
 
 ########################################################################
 # Reinstall any modules that may also be in development
@@ -52,7 +53,7 @@ RUN echo ${CACHE_BUST}
 
 COPY requires.reinstall* /tmp/
 RUN if [ -f /tmp/requires.reinstall ]; then \
-      cpm install --reinstall ${RESOLVER} \
+      cpm install --reinstall ${RESOLVER:+--resolver "${RESOLVER}"} \
         -L /usr/src/app/local \
         --show-build-log-on-failure --use-install-command \
         --verbose --no-prebuilt \
