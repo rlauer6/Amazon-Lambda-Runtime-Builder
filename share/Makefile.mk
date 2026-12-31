@@ -40,6 +40,10 @@ REGION        ?= us-east-1
 export AWS_REGION         := $(strip $(REGION))
 export AWS_DEFAULT_REGION := $(AWS_REGION)
 
+# Lambda does not accept an image with the provenance data that some
+# versions of docker add
+export BUILDX_NO_DEFAULT_ATTESTATIONS := 1
+
 AWS_ACCOUNT   ?= $(shell alr-helper get-account)
 NOCACHE       ?=
 TIMEOUT       ?= 30
@@ -185,9 +189,10 @@ $(CACHE_DIR)/%.settings: FORCE | $(CACHE_DIR)
 	  mv -f $@.tmp $@; \
 	fi
 
-IMAGE_BASE = $(or $(strip $(PLATFORM_IMAGE)),perl-lambda-base:latest)
+BASE_IMAGE := perl-lambda-base:latest
+IMAGE_BASE  = $(or $(strip $(PLATFORM_IMAGE)),$(BASE_IMAGE))
 
-$(CACHE_DIR)/image-inputs: FORCE | $(CACHE_DIR)
+$(CACHE_DIR)/image-inputs: FORCE | $(CACHE_DIR) $(if $(filter $(BASE_IMAGE) $(BASE_IMAGE:%:latest=%),$(IMAGE_BASE)),base-image-exists)
 	$(NO_ECHO)last() { sed -n "s/^$$1=//p" $@ 2>/dev/null || true; }; \
 	checksum() { test ! -e "$$1" || cksum < "$$1"; }; \
 	cache_bust="$(CACHE_BUST)"; \
@@ -519,6 +524,8 @@ include $(FRAMEWORK_DIR)/alb.mk
 include $(FRAMEWORK_DIR)/log-group.mk
 
 include $(FRAMEWORK_DIR)/overlay.mk
+
+include $(FRAMEWORK_DIR)/base-image.mk
 
 include $(FRAMEWORK_DIR)/platform.mk
 

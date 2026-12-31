@@ -24,6 +24,7 @@ help: ## show this help message
 	@echo "Build variables:"
 	@echo "  DIST_TARBALL=path               path to distribution tarball (auto-detected)"
 	@echo "  BUILDER_IMAGE=image             build-stage base image (default: debian:trixie-slim)"
+	@echo "  BASE_DOCKERFILE=file            your own Dockerfile for perl-lambda-base"
 	@echo "  EXTRA_BUILD_PACKAGES=pkgs       additional Debian packages for builder stage"
 	@echo "  EXTRA_RUNTIME_PACKAGES=pkgs     additional Debian packages for runtime stage"
 	@echo "  CACHE_BUST=value                a new value reinstalls the modules in requires.reinstall"

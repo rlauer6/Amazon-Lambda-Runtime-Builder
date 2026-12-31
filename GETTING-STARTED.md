@@ -530,6 +530,8 @@ trust into something you can *drive*.
    installed your distribution and its dependencies with `cpm` on
    top. Your handler's `use` lines are exactly what got installed here
    — the whole of what makes this image bigger than the base.
+   If that base image wasn't on your machine yet, it was built first,
+   which happens once and makes the first build the slowest.
 
 2. **The image was pushed to ECR.** The registry repository was
    created if it didn't already exist, Docker authenticated to it, and
@@ -1125,15 +1127,26 @@ Your deployed image is a stack of three layers, from the bottom up:
   ├────────────────────────────────────────────────┤
   │  platform image (opt.)   rebuilds rarely         │   Dockerfile.platform
   ├────────────────────────────────────────────────┤
-  │  perl-lambda-base        prebuilt, never local   │   interpreter + runtime
+  │  perl-lambda-base        built once, shared      │   interpreter + runtime
   └────────────────────────────────────────────────┘
 ```
 
-**`perl-lambda-base`** is the foundation: a prebuilt image carrying
+**`perl-lambda-base`** is the foundation: an image carrying
 the Perl interpreter, the `bootstrap` entrypoint, the `plambda.pl`
-driver, and all of `Amazon::Lambda::Runtime`'s own dependencies. You
-never build it per project — it's the stable floor every Perl Lambda
-stands on.
+driver, and all of `Amazon::Lambda::Runtime`'s own dependencies. If it
+isn't on your machine, the first build creates it, from the `Dockerfile`
+that comes with `Amazon::Lambda::Runtime`. After that every function on
+that machine uses it — it's the stable floor every Perl Lambda stands
+on. Rebuild it when you upgrade `Amazon::Lambda::Runtime`, or to get
+Debian's security updates:
+
+```
+alr-builder run base-image
+```
+
+The next build of each function notices the new image and uses it. To
+change what is in it, copy that `Dockerfile` and set `BASE_DOCKERFILE`
+to your copy.
 
 **The platform image** is an optional middle layer, built *from*
 `perl-lambda-base`, for artifacts that change far less often than your
@@ -1194,8 +1207,9 @@ The steps after the image work the same way. Each one saves the settings
 that it used, such as the schedule or a queue's timeout, in a
 `.settings` file, and runs again if you change one.
 
-One thing a build can't see is a base image that is only in a registry and not
-on your machine. If you publish a new one, use `NOCACHE` (9.3).
+One thing a build can't see is a platform image of yours that is only in
+a registry and not on your machine. If you publish a new one, use
+`NOCACHE` (9.3).
 
 The second is **Docker's own layer cache**, which answers *once
 `docker build` runs, which layers inside it rebuild?* The Dockerfile
@@ -1958,6 +1972,7 @@ and `lambda.env` must exist and be current: `alr-builder` generates it from
 
 | Target | Does |
 |---|---|
+| `base-image` | Rebuild `perl-lambda-base` on this machine (9.1) |
 | `platform` / `platform-teardown` | Build & push the platform image (clears handler sentinels) / clear platform sentinels (ECR repo kept) |
 | `overlay` / `overlay-teardown` | Build the overlay image & update the function / delete the overlay repo |
 | `log-group` / `log-group-teardown` | Create the log group & set retention / delete the log group |
@@ -2037,6 +2052,7 @@ the `lambda.yaml` schema.
 | `DIST_NAME` | *(from `HANDLER_CLASS`)* | Distribution name used to match the tarball |
 | `DIST_TARBALL` | *(highest version)* | The `$(DIST_NAME)-VERSION.tar.gz` to build |
 | `PAYLOAD` | `payload-<trigger>.json` | Sample event for `invoke`; resolves per `TRIGGER_TYPE` (local → framework → generic `payload.json`) |
+| `BASE_DOCKERFILE` | *(from ALR)* | Your own `Dockerfile` for `perl-lambda-base` (9.1) |
 | `RESOLVER` | *(public CPAN)* | `cpm` DarkPAN resolver spec (§10.2) |
 | `BUILDER_IMAGE` | `debian:trixie-slim` | Optional build-stage base image for custom native dependencies; match the runtime Perl ABI and architecture |
 | `EXTRA_BUILD_PACKAGES` | *(none)* | Extra Debian packages, builder stage (§10.3) |
@@ -2117,7 +2133,8 @@ A build can't see these changes, so you have to say so:
 | What happened | Run |
 |---|---|
 | A module was republished at the *same* version | `alr-builder build CACHE_BUST=$(date +%s)`, with the module in `requires.reinstall` |
-| The base image changed in a registry, and not on your machine | `alr-builder build NOCACHE=--no-cache` |
+| Your platform image changed in a registry, and not on your machine | `alr-builder build NOCACHE=--no-cache` |
+| You upgraded `Amazon::Lambda::Runtime` on your machine | `alr-builder run base-image`, then `alr-builder build` |
 | You want a guaranteed clean image | `alr-builder build NOCACHE=--no-cache` |
 | You deleted or changed something in AWS yourself | `alr-builder clear-cache`, then `alr-builder build` |
 

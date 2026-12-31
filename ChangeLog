@@ -1,5 +1,25 @@
 Thu Dec 31 10:34:45 2026  Rob Lauer  <rclauer@gmail.com>
 
+	[1.8.0-28]:
+	* GETTING-STARTED.md: where the base image comes from
+	* README.md: generated
+	* buildspec.yml: +share/base-image.mk
+	* cpanfile, requires: +Amazon::Lambda::Runtime 2.3.0
+	* share/Makefile.mk
+	- +BUILDX_NO_DEFAULT_ATTESTATIONS
+	(image-inputs): build the base image first if there isn't one
+	* share/base-image.mk: new
+	(base-image, base-image-exists, BASE_DOCKERFILE): new
+	* share/help.mk: BASE_DOCKERFILE
+	* share/platform.mk
+	(platform): build the base image first if it is needed
+
+	[code]:
+	* lib/Amazon/Lambda/Runtime/Builder.pm.in: pod
+
+	[tests]:
+	* t/base-image.t: new
+
 	[1.8.0-27]:
 	* GETTING-STARTED.md
 	- use cmb --import . --installdir ., install App::cpm

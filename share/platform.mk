@@ -42,6 +42,9 @@ $(CACHE_DIR)/platform: $(wildcard Dockerfile.platform) | $(CACHE_DIR)
 	    echo "ERROR: could not determine ECR URI for $(PLATFORM_REPO)" >&2; exit 1; \
 	}; \
 	echo "$$platform_uri" > $(CACHE_DIR)/platform-ecr-repo && chmod 444 $(CACHE_DIR)/platform-ecr-repo; \
+	if grep -Eiq '^FROM[[:space:]]+(--platform=[^[:space:]]+[[:space:]]+)?perl-lambda-base(:latest)?([[:space:]]|$$)' Dockerfile.platform; then \
+	    $(MAKE) --no-print-directory -f $(ALRB_MAKEFILE) base-image-exists; \
+	fi; \
 	alr-helper report-step $@ docker-build start; \
 	docker build -t $(PLATFORM_REPO) -f Dockerfile.platform . || exit 1; \
 	alr-helper report-step $@ docker-build ok; \

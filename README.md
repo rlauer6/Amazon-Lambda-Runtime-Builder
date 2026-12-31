@@ -865,7 +865,9 @@ The image is built in layers:
 - **perl-lambda-base** - the runtime base image, containing the Perl
 interpreter, the `bootstrap` entrypoint, the `plambda.pl` driver, and
 all `Amazon::Lambda::Runtime` dependencies. The handler image is built
-`FROM` this base.
+`FROM` this base. If it isn't on your machine, the first build creates it
+from the `Dockerfile` that comes with `Amazon::Lambda::Runtime`. All of your
+functions share it. See the `base-image` target.
 - **platform (optional)** - a layer between the base and the handler,
 for stable, infrequently-changing artifacts (data files, toolchains,
 shared dependencies). Enabled by setting `PLATFORM_IMAGE` and providing a
@@ -1085,7 +1087,15 @@ types.
 - `PLATFORM_IMAGE`
 
     Platform layer image the handler image is built `FROM`. Default: the
-    Dockerfile's own default, `perl-lambda-base:latest`.
+    Dockerfile's own default, `perl-lambda-base:latest`. Without a
+    `Dockerfile.platform`, this can be any image that has the runtime, such as
+    one that your organization maintains.
+
+- `BASE_DOCKERFILE`
+
+    Your own `Dockerfile` for `perl-lambda-base`. Default: the one that comes
+    with `Amazon::Lambda::Runtime`. It is only used when the image is built, and
+    that image is shared by all of your functions.
 
 - `PLATFORM_REPO`
 
@@ -1314,6 +1324,18 @@ teardown. `lambda-pipeline` dispatches to the right one based on
     Invokes the Function URL with `curl -sN` to test streaming responses.
 
 ## Image Layer Targets
+
+- `base-image`
+
+    Rebuild `perl-lambda-base` on this machine, with the version of
+    `Amazon::Lambda::Runtime` that you have installed or a later one, and
+    Debian's current packages. Run it after you upgrade
+    `Amazon::Lambda::Runtime`:
+
+        alr-builder run base-image
+
+    The next build of each function uses the new image. If your
+    `Dockerfile.platform` is built `FROM` it, run the `platform` target too.
 
 - `platform` / `platform-teardown`
 

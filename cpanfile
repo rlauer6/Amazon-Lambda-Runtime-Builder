@@ -13,6 +13,7 @@ requires "Amazon::API::SNS", "1.43.90";
 requires "Amazon::API::SQS", "1.43.90";
 requires "Amazon::API::STS", "1.43.90";
 requires "Amazon::Credentials", "2.0.0";
+requires "Amazon::Lambda::Runtime", "2.3.0";
 requires "Amazon::S3::Lite", "1.4.0";
 requires "CLI::Simple", "2.8.0";
 requires "CPAN::Meta", "2.150010";

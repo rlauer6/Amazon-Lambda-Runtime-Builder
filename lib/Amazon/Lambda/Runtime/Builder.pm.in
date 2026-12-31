@@ -2063,7 +2063,9 @@ The image is built in layers:
 =item * B<perl-lambda-base> - the runtime base image, containing the Perl
 interpreter, the C<bootstrap> entrypoint, the C<plambda.pl> driver, and
 all C<Amazon::Lambda::Runtime> dependencies. The handler image is built
-C<FROM> this base.
+C<FROM> this base. If it isn't on your machine, the first build creates it
+from the F<Dockerfile> that comes with C<Amazon::Lambda::Runtime>. All of your
+functions share it. See the C<base-image> target.
 
 =item * B<platform (optional)> - a layer between the base and the handler,
 for stable, infrequently-changing artifacts (data files, toolchains,
@@ -2309,7 +2311,15 @@ there first, and then on CPAN. Default: unset (only CPAN).
 =item C<PLATFORM_IMAGE>
 
 Platform layer image the handler image is built C<FROM>. Default: the
-Dockerfile's own default, C<perl-lambda-base:latest>.
+Dockerfile's own default, C<perl-lambda-base:latest>. Without a
+F<Dockerfile.platform>, this can be any image that has the runtime, such as
+one that your organization maintains.
+
+=item C<BASE_DOCKERFILE>
+
+Your own F<Dockerfile> for C<perl-lambda-base>. Default: the one that comes
+with C<Amazon::Lambda::Runtime>. It is only used when the image is built, and
+that image is shared by all of your functions.
 
 =item C<PLATFORM_REPO>
 
@@ -2566,6 +2576,18 @@ Invokes the Function URL with C<curl -sN> to test streaming responses.
 =head2 Image Layer Targets
 
 =over 4
+
+=item C<base-image>
+
+Rebuild C<perl-lambda-base> on this machine, with the version of
+C<Amazon::Lambda::Runtime> that you have installed or a later one, and
+Debian's current packages. Run it after you upgrade
+C<Amazon::Lambda::Runtime>:
+
+  alr-builder run base-image
+
+The next build of each function uses the new image. If your
+F<Dockerfile.platform> is built C<FROM> it, run the C<platform> target too.
 
 =item C<platform> / C<platform-teardown>
 
