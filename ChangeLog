@@ -1,4 +1,17 @@
-Thu Dec 31 12:56:37 2026  Rob Lauer  <rclauer@gmail.com>
+Thu Dec 31 13:52:42 2026  Rob Lauer  <rclauer@gmail.com>
+
+	[1.8.0-31]:
+	* GETTING-STARTED.md: names of files in S3 events, invoke
+	* TUTORIAL.md: generated
+	* share/S3.pm.tmpl
+	(on_s3_event): use s3_object_key, die if the file can't be read
+	* share/SQS.pm.tmpl: how to get the name of a file
+
+	[code]:
+	* lib/Amazon/Lambda/Runtime/Builder/Tutorial.pm.in: s3_object_key
+
+	[tests]:
+	* t/install.t: read the file from S3
 
 	[1.8.0-30]:
 	* GETTING-STARTED.md: sharing a bucket, S3 permissions

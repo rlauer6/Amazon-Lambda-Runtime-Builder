@@ -238,6 +238,50 @@ foreach my $type ( sort keys %EVENTS ) {
 }
 
 ########################################################################
+subtest 'read the file from S3' => sub {
+########################################################################
+  plan skip_all => 'needs Amazon::Lambda::Runtime and Amazon::S3::Lite'
+    if !$HAVE_RUNTIME || !eval { require Amazon::S3::Lite; 1 };
+
+  install( "y\n", qw(install Read s3-direct) );
+
+  my $response = { content => 'hello' };
+
+  no warnings 'once';
+  local *Amazon::S3::Lite::new        = sub { return bless {}, shift; };
+  local *Amazon::Credentials::new     = sub { return bless {}, shift; };
+  local *Amazon::S3::Lite::get_object = sub { print "get=$_[2]\n"; return ref $response ? $response : die "$response\n"; };
+
+  my $read = sub {
+    my ( $name, $key ) = @_;
+
+    my $record = { eventSource => 'aws:s3', eventName => $name, s3 => { bucket => { name => 'files' }, object => { key => $key } } };
+
+    return invoke( "$dir/Read-Lambda-Handler", 'Read::Lambda::Handler', { Records => [$record] } );
+  };
+
+  my $output = $read->( 'ObjectCreated:Put', 'in/my+report%2B1.pdf' );
+  like( $output, qr/^get=in\/my\sreport[+]1[.]pdf$/xsm, 'the real name' );
+  like( $output, qr/^result=/xsm,                        'success' );
+
+  # Lambda has to know that the file was not read
+  $response = 'get_object failed: HTTP 403 Forbidden';
+  like(
+    $read->( 'ObjectCreated:Put', 'my+report.pdf' ),
+    qr/^died:\sfailed\sto\sread\ss3:\/\/files\/my\sreport[.]pdf:\sget_object\sfailed:\sHTTP\s403/xsm,
+    'refused'
+  );
+
+  *Amazon::S3::Lite::get_object = sub { return; };
+  like( $read->( 'ObjectCreated:Put', 'a.pdf' ), qr/^died:.*a[.]pdf:\snot\sfound$/xsm, 'not found' );
+
+  $output = $read->( 'ObjectRemoved:Delete', 'a.pdf' );
+  like( $output, qr/^result=/xsm, 'a deleted file is not read' ) or diag $output;
+
+  done_testing;
+};
+
+########################################################################
 subtest 'your files are safe' => sub {
 ########################################################################
   my $root = "$dir/Safe-Lambda-Handler";

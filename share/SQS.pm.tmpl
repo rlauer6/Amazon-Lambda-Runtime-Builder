@@ -22,6 +22,9 @@ sub on_message {
 
   $logger->info( Dumper( [ body => $body, sqs_record => $sqs_record ] ) );
 
+  # If the message is from S3, $body->{Records} has the S3 events. Use
+  # s3_object_key from Amazon::Lambda::Runtime::Util to get a file's name.
+
   return;
 }
 

@@ -157,19 +157,24 @@ You also don't need to walk the event by hand. The framework unpacks
 the S3 message and calls C<on_s3_event> B<once per record>, handing
 you a single record. The stub already logs what arrived:
 
+  use Amazon::Lambda::Runtime::Util qw(s3_object_key);
+
   sub on_s3_event {
     my ( $self, $s3_record ) = @_;
 
     my $logger = $self->get_logger;
 
     my $bucket = $s3_record->{s3}{bucket}{name};
-    my $key    = $s3_record->{s3}{object}{key};
+    my $key    = s3_object_key($s3_record);
     my $size   = $s3_record->{s3}{object}{size};
 
     $logger->info("s3://$bucket/$key ($size bytes)");
 
     return;
   }
+
+C<s3_object_key> is there because S3 encodes the name of the file in the event:
+C<my report.pdf> is C<my+report.pdf>, and there is no file with that name.
 
 For the tutorial, replace the shipped stub with the simpler version
 above. The generated stub also demonstrates fetching the object with

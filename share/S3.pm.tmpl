@@ -7,6 +7,7 @@ use warnings;
 
 use Amazon::S3::Lite;
 use Amazon::Credentials;
+use Amazon::Lambda::Runtime::Util qw(s3_object_key);
 use Data::Dumper;
 use English qw(-no_match_vars);
 use List::Util qw(min);
@@ -41,7 +42,10 @@ sub on_s3_event {
   my $s3_meta = $s3_record->{s3};
 
   my $bucket_name = $s3_meta->{bucket}{name};
-  my ( $key, $size ) = @{ $s3_meta->{object} }{qw(key size)};
+  my $size        = $s3_meta->{object}{size};
+
+  # not $s3_meta->{object}{key}, because S3 encodes it: a space is a +
+  my $key = s3_object_key($s3_record);
 
   $logger->info(
     Dumper(
@@ -53,11 +57,16 @@ sub on_s3_event {
     )
   );
 
-  my $response = eval { $self->get_s3->get_object( $bucket_name, $key ); };
+  # there is nothing to read if the file was deleted
+  return
+    if $s3_record->{eventName} !~ /ObjectCreated/xsm;
 
+  my $response = eval { $self->get_s3->get_object( $bucket_name, $key ) // die "not found\n"; };
+
+  # Lambda tries again if the handler dies, and counts it as an error. If it
+  # returned, nobody would know that the file was skipped.
   if ($EVAL_ERROR) {
-    $logger->error( sprintf 'failed to read s3://%s/%s: %s', $bucket_name, $key, $EVAL_ERROR );
-    return;
+    die sprintf "failed to read s3://%s/%s: %s\n", $bucket_name, $key, $EVAL_ERROR =~ s/\s+\z//xsmr;
   }
 
   my $obj = $response->{content};

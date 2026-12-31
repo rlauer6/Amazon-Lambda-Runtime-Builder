@@ -681,7 +681,9 @@ and hands your method exactly what it needs:
   `on_object_tagged`, and `on_lifecycle_expiration` — each receiving
   `($record)` and, unless you override it, delegating to
   `on_s3_event`. (S3 notifications wrapped in SNS are unwrapped for
-  you.)
+  you.) S3 encodes the name of the file, so `my report.pdf` is
+  `my+report.pdf` in the event. Get the real name with
+  `s3_object_key($record)`, from `Amazon::Lambda::Runtime::Util`.
 
 - **EventBridge** — `on_event($detail_type, $detail, $event)`, as in
   Section 4: the rule's detail-type, its detail payload, and the whole
@@ -1035,8 +1037,8 @@ for when the work matters: a queue-polling worker with buffering,
 retry/redrive, a dead-letter queue, and serialized processing. S3
 notifications land in an SQS queue; the queue drives the function;
 failures that exceed the receive count move to a DLQ. Your handler
-implements `on_message` (Section 6 unwraps the S3 record inside the
-SQS body for you).
+implements `on_message`. `$body->{Records}` is the list of S3 event
+records; use `s3_object_key` (Section 6) to get the name of each file.
 
 ```yaml
 image:
@@ -1801,7 +1803,10 @@ alr-builder run invoke
 prints the response — the fastest way to confirm a change works
 without waiting for the real trigger to fire. To send a specific
 event, drop a `payload-<trigger>.json` in the project or pass
-`PAYLOAD=your-file.json`. For a function exposing a streaming Function
+`PAYLOAD=your-file.json`. The handler that `install` creates for
+`s3-direct` and `ses-s3` reads the file, and the one in the sample event
+doesn't exist, so it reports an error until you send an event with a real
+bucket and file. For a function exposing a streaming Function
 URL (see `alr-builder install --streaming`), `alr-builder run
 test-streaming` exercises the streaming path with `curl` instead.
 
