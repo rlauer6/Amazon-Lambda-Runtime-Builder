@@ -1,5 +1,17 @@
 Sun Dec 27 17:04:40 2026  Rob Lauer  <rclauer@gmail.com>
 
+	[1.8.0-21]:
+	* share/sns.mk
+	(lambda-sns-trigger): fix shell syntax and the ARN of the topic, fail
+	if there is no ARN or subscription, do not log at debug level
+	(lambda-sns-permission): look for a permission for this topic
+	(_lambda-sns-teardown): ask AWS for the subscription
+
+	[tests]:
+	* t/makefiles.t: shell syntax of every pipeline and teardown
+	* t/sns-trigger.t: new
+
+
 	[1.8.0-20]:
 	* share/Makefile.mk: pass RESOLVER to docker as one argument
 	* share/Dockerfile: use CPAN unless RESOLVER is set

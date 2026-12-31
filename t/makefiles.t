@@ -52,6 +52,55 @@ unlike( run_make(qw(-n image TRIGGER_TYPE=sns)), qr/--no-cache/xsm, 'only if you
 like( run_make(qw(-s show TRIGGER_TYPE=eventbridge)), qr/^rule=example-rule$/xsm, 'RULE_NAME' );
 
 ########################################################################
+# make runs each line of a recipe in its own shell, so each must be a
+# complete command
+########################################################################
+subtest 'shell syntax' => sub {
+########################################################################
+  my @variables
+    = qw(QUEUE_NAME=q BUCKET_NAME=b TOPIC_NAME=t LISTENER_ARN=l ALB_PATH=/x OVERLAY=o SCHEDULE_EXPRESSION='rate(1)');
+  my %targets = map { $_ => [qw(lambda-pipeline lambda-teardown)] } qw(s3-sqs sqs eventbridge s3-direct ses-s3 sns alb);
+
+  $targets{sqs} = [ @{ $targets{sqs} }, qw(lambda-function-url lambda-function-url-teardown log-group) ];
+
+  write_file( "$dir/policies", "AWSLambdaBasicExecutionRole\n" );
+
+  # make runs a line that has $(MAKE) in it although this is a dry run
+  foreach my $program (qw(alr-helper docker)) {
+    write_file( "$dir/bin/$program", "#!/bin/bash\necho \"$program \$*\" >> $dir/ran\n" );
+    chmod 0755, "$dir/bin/$program";
+  }
+
+  local $ENV{PATH} = "$dir/bin:$ENV{PATH}";
+
+  foreach my $type ( sort keys %targets ) {
+    foreach my $target ( @{ $targets{$type} } ) {
+      my $output = run_make( qw(-n --no-print-directory), $target, "TRIGGER_TYPE=$type", @variables );
+      is( $CHILD_ERROR, 0, "$type: $target" )
+        or diag( $output =~ /([^\n]*[*]{3}[^\n]*)/xsm );
+
+      my @commands = split /(?<!\\)\n/xsm, $output;
+      cmp_ok( scalar @commands, q{>}, 0, "$type: $target has commands" );
+
+      my @errors;
+
+      foreach my $command (@commands) {
+        write_file( "$dir/command", "$command\n" );
+        my $error = qx{bash -n '$dir/command' 2>&1};
+
+        if ($CHILD_ERROR) {
+          push @errors, "$error$command";
+        }
+      }
+
+      is_deeply( \@errors, [], "$type: $target can run" );
+    }
+  }
+
+  ok( !-e "$dir/ran", 'nothing is run' );
+};
+
+########################################################################
 subtest 'ALB listener rule' => sub {
 ########################################################################
   # Prints the rule in RULE for a lookup, and records changes
