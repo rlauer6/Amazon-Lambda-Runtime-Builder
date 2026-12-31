@@ -1,4 +1,9 @@
-Thu Dec 31 15:27:27 2026  Rob Lauer  <rclauer@gmail.com>
+Thu Dec 31 16:00:25 2026  Rob Lauer  <rclauer@gmail.com>
+
+	[1.8.0-36]:
+
+	[tests]:
+	* t/install.t: do not need AWS credentials
 
 	[1.8.0-35]:
 	* release-notes.md: 1.8.0

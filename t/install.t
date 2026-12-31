@@ -147,6 +147,9 @@ sub invoke {
 
 my $HAVE_RUNTIME = eval { require Amazon::Lambda::Runtime; require Amazon::Lambda::Runtime::Event::ALB; 1 };
 
+# The tests replace subs of these. If the handler loaded them, it would undo that.
+my $HAVE_S3 = eval { require Amazon::S3::Lite; require Amazon::Credentials; 1 };
+
 ########################################################################
 subtest 'manifest' => sub {
 ########################################################################
@@ -200,7 +203,7 @@ foreach my $type ( sort keys %EVENTS ) {
 
     SKIP: {
       skip 'needs Amazon::Lambda::Runtime and Amazon::S3::Lite', 1
-        if !$HAVE_RUNTIME || ( $EVENTS{$type} eq 'S3' && !eval { require Amazon::S3::Lite; 1 } );
+        if !$HAVE_RUNTIME || ( $EVENTS{$type} eq 'S3' && !$HAVE_S3 );
 
       my $event = decode_json( read_file("$share/payload-$type.json") );
 
@@ -241,7 +244,7 @@ foreach my $type ( sort keys %EVENTS ) {
 subtest 'read the file from S3' => sub {
 ########################################################################
   plan skip_all => 'needs Amazon::Lambda::Runtime and Amazon::S3::Lite'
-    if !$HAVE_RUNTIME || !eval { require Amazon::S3::Lite; 1 };
+    if !$HAVE_RUNTIME || !$HAVE_S3;
 
   install( "y\n", qw(install Read s3-direct) );
 
