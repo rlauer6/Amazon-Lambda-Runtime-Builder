@@ -2005,7 +2005,8 @@ Simulated against your *deploying* identity via
   `ListEventSourceMappings`, `GetPolicy`, `AddPermission`,
   `RemovePermission`, `CreateFunctionUrlConfig`,
   `GetFunctionUrlConfig`, `DeleteFunctionUrlConfig`
-- **SQS:** `ListQueues`, `CreateQueue` — **SNS:** `ListTopics`,
+- **SQS:** `ListQueues`, `CreateQueue`, `GetQueueAttributes`,
+  `SetQueueAttributes` — **SNS:** `ListTopics`,
   `CreateTopic`, `Subscribe`, `GetTopicAttributes` — **S3:**
   `CreateBucket`, `ListBuckets`, `PutBucketNotificationConfiguration`
 - **EventBridge:** `DescribeRule`, `PutRule`, `PutTargets`,

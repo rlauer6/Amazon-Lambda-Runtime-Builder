@@ -300,6 +300,8 @@ case "$1" in
     get-queue-attributes)
         echo '{"Attributes":{}}'
         ;;
+    compare-queue-attributes|report-output)
+        ;;
     *)
         exit 1
         ;;

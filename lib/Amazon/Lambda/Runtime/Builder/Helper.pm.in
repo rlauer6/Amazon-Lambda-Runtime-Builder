@@ -531,6 +531,7 @@ sub main {
     'attach-policy'                    => \&cmd_iam_attach_role_policy,
     'check'                            => \&cmd_check,
     'create-alb-target-group'          => \&cmd_elbv2_create_alb_target_group,
+    'compare-queue-attributes'         => \&cmd_sqs_compare_queue_attributes,
     'create-alb-listener-rule'         => \&cmd_elbv2_create_alb_listener_rule,
     'create-assume-policy'             => \&cmd_iam_create_assume_policy,
     'create-bucket'                    => \&cmd_s3_create_bucket,
@@ -631,6 +632,8 @@ sub main {
     'report-output'                    => \&cmd_report_output,
     'report-step'                      => \&cmd_report_step,
     'set-bucket-ses-policy'            => \&cmd_s3_set_bucket_ses_policy,
+    'set-alb-rule-priority'            => \&cmd_elbv2_set_alb_rule_priority,
+    'set-queue-attributes'             => \&cmd_sqs_set_queue_attributes,
     'set-queue-bucket-policy'          => \&cmd_sqs_set_queue_bucket_policy,
     'set-queue-redrive-policy'         => \&cmd_sqs_set_queue_redrive_policy,
     'subscribe'                        => \&cmd_sns_subscribe,
@@ -896,10 +899,10 @@ C<priority:> to set the rule's priority.
 
 [read] List load balancers.
 
-=item B<get-alb-listener-rule> I<listener-arn> [C<path:>I<regex>] [C<host:>I<name>]
+=item B<get-alb-listener-rule> I<listener-arn> [C<path:>I<regex>] [C<host:>I<name>] [C<target-group:>I<arn>]
 
-[read] Find the listener rule for a path, a host name or both. Prints nothing
-if there is none.
+[read] Find the listener rule for a path, a host name, a target group, or any
+of them together. Prints nothing if there is none.
 
 =item B<get-alb-target-group> I<name>
 
@@ -909,6 +912,10 @@ if there is none.
 
 [write] Modify an existing listener rule in place (by rule ARN) - update its
 path (regex) condition and/or forward target without recreating the rule.
+
+=item B<set-alb-rule-priority> I<rule-arn> I<priority>
+
+[write] Change the priority of a listener rule.
 
 =item B<register-alb-target> I<target-group-arn> I<function-name>
 
@@ -1317,6 +1324,11 @@ exist.
 
 =over 4
 
+=item B<compare-queue-attributes> I<queue-name> [C<timeout:>I<seconds>] [C<retention:>I<seconds>] [C<receive_count:>I<count>]
+
+[read] Say which attributes of the queue are different. Prints nothing if none
+is.
+
 =item B<create-queue> I<queue-name> [I<key:value> ...]
 
 [write] Create an SQS queue.
@@ -1344,6 +1356,10 @@ exist.
 =item B<list-queues>
 
 [read] List queues.
+
+=item B<set-queue-attributes> I<queue-name> [C<timeout:>I<seconds>] [C<retention:>I<seconds>]
+
+[write] Change the visibility timeout, or how long the queue keeps a message.
 
 =item B<set-queue-bucket-policy> I<queue-name> I<bucket-name>
 

@@ -11,19 +11,36 @@ SCHEDULE_EXPRESSION ?= rate(1 day)
 RULE_NAME           ?= $(FUNCTION_NAME)-rule
 RULE_STATE          ?= ENABLED
 
-$(CACHE_DIR)/lambda-eventbridge-rule: | $(CACHE_DIR) ## create EventBridge schedule rule 
+$(CACHE_DIR)/lambda-eventbridge-rule.settings: SETTINGS = $(RULE_NAME) $(RULE_STATE) $(SCHEDULE_EXPRESSION)
+
+# PutRule creates the rule or replaces it. A rule that you disabled stays
+# disabled, unless you changed RULE_STATE.
+$(CACHE_DIR)/lambda-eventbridge-rule: $(CACHE_DIR)/lambda-eventbridge-rule.settings | $(CACHE_DIR) ## create or update EventBridge schedule rule
 	$(NO_ECHO)alr-helper report-step $@ start; \
-	rule="$$(alr-helper describe-rule $(RULE_NAME) 2>&1 || true)"; \
-	if echo "$$rule" | grep -q 'ResourceNotFoundException'; then \
-	  rule="$$(alr-helper --report-step $@ put-rule-expression $(RULE_NAME) '$(SCHEDULE_EXPRESSION)' $(RULE_STATE))"; \
-	elif echo "$$rule" | grep -q 'error\|Error'; then \
-	  echo "ERROR: describe-rule failed: $$rule" >&2; \
+	rm -f $@; \
+	err=$$(mktemp); trap 'rm -f $$err' EXIT; \
+	state="$(RULE_STATE)"; \
+	if rule="$$(alr-helper describe-rule $(RULE_NAME) 2>$$err)"; then \
+	  name=""; was=""; \
+	  if [[ -e $@.settings.previous ]]; then \
+	    read -r name was _ < $@.settings.previous; \
+	  fi; \
+	  if [[ "$$name" != "$(RULE_NAME)" || "$$was" = "$(RULE_STATE)" ]] && [[ "$$(echo "$$rule" | dnk State)" = "DISABLED" ]]; then \
+	    state=DISABLED; \
+	  fi; \
+	elif ! grep -q 'ResourceNotFoundException\|ERROR(404)' $$err; then \
+	  cat $$err >&2; \
 	  alr-helper report-step $@ done fail; \
-	  rm -f $@ && exit 1; \
+	  exit 1; \
 	fi; \
-	test -z "$$rule" && { rm -f $@ && exit 1; }; \
-	echo "$$rule" > $@ || { rm -f $@ && exit 1; }; \
+	rule="$$(alr-helper --report-step $@ put-rule-expression $(RULE_NAME) '$(SCHEDULE_EXPRESSION)' $$state)"; \
+	test -n "$$rule" || exit 1; \
+	echo "$$rule" > $@ || { rm -f $@; exit 1; }; \
 	chmod 444 $@; \
+	rm -f $@.settings.previous; \
+	if [[ "$$state" != "$(RULE_STATE)" ]]; then \
+	  echo "$(RULE_NAME) is still disabled. To enable it: alr-builder run enable-eventbridge-rule" | alr-helper report-output; \
+	fi; \
 	alr-helper report-step $@ done ok
 
 $(CACHE_DIR)/lambda-eventbridge-permission: $(CACHE_DIR)/lambda-function \

@@ -12,6 +12,12 @@ use Scalar::Util qw(blessed);
 
 use Role::Tiny;
 
+use Readonly;
+Readonly::Hash our %QUEUE_ATTRIBUTES => (
+  timeout   => 'VisibilityTimeout',
+  retention => 'MessageRetentionPeriod',
+);
+
 {
   my $sqs;
 
@@ -237,12 +243,92 @@ sub cmd_sqs_set_queue_redrive_policy {
     maxReceiveCount     => $receive_count,
   };
 
-  return eval {
-    $self->_sqs_set_queue_attributes(
-      attributes => { RedrivePolicy => encode_json($policy) },
-      queue_name => $queue_name,
-    );
-  };
+  $rsp = $self->_sqs_set_queue_attributes(
+    attributes => { RedrivePolicy => encode_json($policy) },
+    queue_name => $queue_name,
+  );
+
+  return $self->_handle_response($rsp);
+}
+
+########################################################################
+# timeout:N retention:N
+########################################################################
+sub _queue_settings {
+########################################################################
+  my ( $self, $valid, @args ) = @_;
+
+  my %settings;
+
+  foreach my $arg (@args) {
+    my ( $name, $value ) = $arg =~ /\A(\w+)[:=](\d+)\z/xsm;
+
+    die sprintf "ERROR: %s must be one of %s, and a number\n", $arg, join q{, }, @{$valid}
+      if !defined $value || none { $name eq $_ } @{$valid};
+
+    $settings{$name} = $value;
+  }
+
+  return \%settings;
+}
+
+########################################################################
+sub cmd_sqs_set_queue_attributes {
+########################################################################
+  my ($self) = @_;
+
+  my ( $queue_name, @args ) = $self->get_args;
+
+  die "ERROR: usage: set-queue-attributes queue-name [timeout:N] [retention:N]\n"
+    if !$queue_name || !@args;
+
+  my $settings = $self->_queue_settings( [qw(timeout retention)], @args );
+
+  my $rsp = $self->_sqs_set_queue_attributes(
+    attributes => { map { $QUEUE_ATTRIBUTES{$_} => $settings->{$_} } keys %{$settings} },
+    queue_name => $queue_name,
+  );
+
+  return $self->_handle_response($rsp);
+}
+
+########################################################################
+# Says what is different, and nothing if there is no difference
+########################################################################
+sub cmd_sqs_compare_queue_attributes {
+########################################################################
+  my ($self) = @_;
+
+  my ( $queue_name, @args ) = $self->get_args;
+
+  die "ERROR: usage: compare-queue-attributes queue-name [timeout:N] [retention:N] [receive_count:N]\n"
+    if !$queue_name || !@args;
+
+  my $settings = $self->_queue_settings( [qw(timeout retention receive_count)], @args );
+
+  my $rsp = eval { $self->_sqs_get_queue_attributes($queue_name) };
+
+  return $self->_handle_response($rsp)
+    if !$rsp;
+
+  my %attributes = %{ $rsp->{Attributes} // {} };
+
+  my %current = map { $_ => $attributes{ $QUEUE_ATTRIBUTES{$_} } } keys %QUEUE_ATTRIBUTES;
+
+  my $redrive = $attributes{RedrivePolicy} ? decode_json( $attributes{RedrivePolicy} ) : {};
+  $current{receive_count} = $redrive->{maxReceiveCount};
+
+  my $report = q{};
+
+  foreach my $name ( sort keys %{$settings} ) {
+    next
+      if !defined $current{$name} || $current{$name} == $settings->{$name};
+
+    $report .= sprintf "%s: %s is %s, but your configuration has %s. The queue was not changed.\n", $queue_name, $name,
+      $current{$name}, $settings->{$name};
+  }
+
+  return $self->_handle_response($report);
 }
 
 ########################################################################

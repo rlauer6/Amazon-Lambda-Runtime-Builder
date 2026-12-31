@@ -162,7 +162,7 @@ subtest 'make' => sub {
   my %used = map { $_ => 1 } $make =~ /(?<![\$])[\$][(]([[:upper:]][[:upper:]\d_]+)[)]/xsmg;
   my %known = map { $_ => 1 } $make =~ /^\s*(?:export\s+)?([[:upper:]][[:upper:]\d_]+)\s*[?:]?=/xsmg,
     read_file("$share/lambda-mapping.yml") =~ /env:\s(\w+)/xsmg,
-    qw(MAKE MAKECMDGOALS MAKEFILE_LIST CURDIR MODULE_NAME DIST_NAME TARBALL CACHE_BUST);
+    qw(MAKE MAKECMDGOALS MAKEFILE_LIST CURDIR MODULE_NAME DIST_NAME TARBALL CACHE_BUST SETTINGS);
 
   is_none( [ grep { !$known{$_} } sort keys %used ], 'variables that are never set' );
 

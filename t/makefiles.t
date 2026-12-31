@@ -108,9 +108,11 @@ subtest 'ALB listener rule' => sub {
 #!/bin/bash
 [[ "$1" = "--report-step" ]] && shift 2
 case "$1" in
-  get-alb-listener-rule)    echo "$RULE" ;;
+  get-alb-listener-rule)    [[ "$RULE" = *"${3#target-group:}"* ]] && echo "$RULE" ;;
+  modify-alb-listener-rule) echo "$RULE" ;;
   create-alb-listener-rule) echo "$*" >> calls; echo '{"RuleArn":"new"}' ;;
 esac
+exit 0
 END_OF_SCRIPT
 
   write_file( "$dir/bin/dnk", "#!/bin/bash\n[[ \"\$2\" = TargetGroupArn ]] && echo arn:ours\nexit 0\n" );
@@ -127,7 +129,7 @@ END_OF_SCRIPT
   foreach my $name ( sort keys %expected ) {
     my ( $rule, $arn ) = @{ $expected{$name} };
 
-    foreach my $file (qw(alb-listener-rule alb-listener-rule.value)) {
+    foreach my $file (qw(alb-listener-rule alb-listener-rule.settings)) {
       unlink "$cache/$file";
     }
 

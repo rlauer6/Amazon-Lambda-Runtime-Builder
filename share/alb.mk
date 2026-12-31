@@ -93,14 +93,13 @@ lambda-alb-pipeline: \
 .PHONY: _lambda-alb-teardown
 _lambda-alb-teardown:
 	$(NO_ECHO)alr-helper report-step $@ start; \
-	if [[ -e "$(CACHE_DIR)/alb-listener-rule" ]]; then \
-	  rule_arn="$$(cat $(CACHE_DIR)/alb-listener-rule 2>/dev/null | dnk RuleArn)"; \
-	fi; \
-	if [[ -n "$$rule_arn" ]]; then \
-	    alr-helper --report-step $@ delete-alb-listener-rule $$rule_arn || true; \
-	fi; \
-	tg_arn="$$(cat $(CACHE_DIR)/alb-target-group 2>/dev/null | dnk TargetGroupArn 2>/dev/null || true)";  \
-	if [[ -n "$$tg_arn" ]]; then \
+	tg="$$(alr-helper --report-step $@ get-alb-target-group $(FUNCTION_NAME) || true)"; \
+	if [[ -n "$$tg" ]]; then \
+	    tg_arn="$$(echo "$$tg" | dnk TargetGroupArn)"; \
+	    rule="$$(alr-helper --report-step $@ get-alb-listener-rule $(LISTENER_ARN) target-group:$$tg_arn || true)"; \
+	    if [[ -n "$$rule" ]]; then \
+	        alr-helper --report-step $@ delete-alb-listener-rule "$$(echo "$$rule" | dnk RuleArn)" || true; \
+	    fi; \
 	    alr-helper --report-step $@ deregister-alb-target $$tg_arn $(FUNCTION_NAME) || true; \
 	    alr-helper --report-step $@ delete-alb-target-group $$tg_arn || true; \
 	fi; \
@@ -113,45 +112,35 @@ _lambda-alb-teardown:
 .PHONY: lambda-alb-teardown
 lambda-alb-teardown: _lambda-alb-teardown clean ## deprovision full ALB Lambda stack
 
-########################################################################
-# value stamp: rebuilds the listener rule only when ALB_PATH / priority change
-########################################################################
-$(CACHE_DIR)/alb-listener-rule.value: | $(CACHE_DIR)
-	$(NO_ECHO)printf '%s\n' "$(ALB_CONDITIONS) $(RULE_PRIORITY)" > $@.tmp; \
-	if ! cmp -s $@.tmp $@ 2>/dev/null; then \
-	    mv $@.tmp $@; \
-	else \
-	    rm -f $@.tmp; \
-	fi
-
-.PHONY: $(CACHE_DIR)/alb-listener-rule.value
+$(CACHE_DIR)/alb-listener-rule.settings: SETTINGS = $(LISTENER_ARN) $(ALB_CONDITIONS) $(RULE_PRIORITY)
 
 ########################################################################
 # create or modify listener rule forwarding ALB_PATH to Lambda target group
 ########################################################################
 $(CACHE_DIR)/alb-listener-rule: \
     $(CACHE_DIR)/alb-target-group-registration \
-    $(CACHE_DIR)/alb-listener-rule.value | $(CACHE_DIR)
+    $(CACHE_DIR)/alb-listener-rule.settings | $(CACHE_DIR)
 	$(NO_ECHO)alr-helper report-step $@ start; \
 	chmod -f 644 $@ || true; \
 	tg_arn="$$(dnk get TargetGroupArn -f json -i $(CACHE_DIR)/alb-target-group)"; \
-	rule_arn="$$(dnk get RuleArn -f json -i $@ 2>/dev/null || true)"; \
-	if [[ -n "$$rule_arn" && "$$rule_arn" != "None" ]]; then \
+	rule="$$(alr-helper --report-step $@ get-alb-listener-rule \
+	    $(LISTENER_ARN) \
+	    target-group:$$tg_arn)"; \
+	if [[ -n "$$rule" ]]; then \
+	    rule_arn="$$(echo "$$rule" | dnk RuleArn)"; \
+	    if [[ "$$(echo "$$rule" | dnk Priority)" != "$(RULE_PRIORITY)" ]]; then \
+	        alr-helper --report-step $@ set-alb-rule-priority $$rule_arn $(RULE_PRIORITY) || { rm -f $@; exit 1; }; \
+	    fi; \
 	    rule="$$(alr-helper --report-step $@ modify-alb-listener-rule \
 	        $$rule_arn \
 	        $$tg_arn \
 	        $(ALB_CONDITIONS))"; \
 	else \
-	    rule="$$(alr-helper --report-step $@ get-alb-listener-rule \
+	    rule="$$(alr-helper --report-step $@ create-alb-listener-rule \
 	        $(LISTENER_ARN) \
-	        $(ALB_CONDITIONS) 2>/dev/null)"; \
-	    if [[ "$$rule" != *"$$tg_arn"* ]]; then \
-	        rule="$$(alr-helper --report-step $@ create-alb-listener-rule \
-	            $(LISTENER_ARN) \
-	            $$tg_arn \
-	            $(ALB_CONDITIONS) \
-	            priority:$(RULE_PRIORITY))"; \
-	    fi; \
+	        $$tg_arn \
+	        $(ALB_CONDITIONS) \
+	        priority:$(RULE_PRIORITY))"; \
 	fi; \
 	test -z "$$rule" && { rm -f $@ && exit 1; }; \
 	echo "$$rule" > $@ || { rm -f $@ && exit 1; }; \

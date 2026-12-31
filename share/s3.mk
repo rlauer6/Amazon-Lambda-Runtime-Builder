@@ -9,7 +9,9 @@ S3_EVENT    ?= s3:ObjectCreated:*
 
 CREATE_BUCKET ?= false
 
-$(CACHE_DIR)/s3-bucket: | $(CACHE_DIR)
+$(CACHE_DIR)/s3-bucket.settings: SETTINGS = $(BUCKET_NAME)
+
+$(CACHE_DIR)/s3-bucket: $(CACHE_DIR)/s3-bucket.settings | $(CACHE_DIR)
 	$(NO_ECHO)alr-helper report-step $@ start; \
 	chmod -f 644 $@ || true; \
 	bucket="$$(alr-helper list-buckets $(BUCKET_NAME))"; \
@@ -32,24 +34,22 @@ $(CACHE_DIR)/lambda-s3-permission: \
 	$(NO_ECHO)alr-helper report-step $@ start; \
 	chmod -f 644 $@ || true; \
 	permission="$$(alr-helper get-lambda-policy $(FUNCTION_NAME) 2>&1 || true)"; \
-	if echo "$$permission" | grep -q 'ResourceNotFoundException' || \
-	   ! echo "$$permission" | grep -q 's3.amazonaws.com'; then \
+	if ! echo "$$permission" | grep -qF 'arn:aws:s3:::$(BUCKET_NAME)\"'; then \
 	    alr-helper --report-step $@ add-permission \
 	        $(FUNCTION_NAME) \
 	        s3-trigger-$(BUCKET_NAME) \
 	        lambda:InvokeFunction \
 	        s3.amazonaws.com \
 	        arn:aws:s3:::$(BUCKET_NAME) || exit 1; \
-	elif echo "$$permission" | grep -q 'error\|Error'; then \
-	  echo "ERROR: get-lambda-policy failed: $$permission" >&2; \
-	  alr-helper report-step $@ done fail; \
-	  exit 1; \
 	fi; \
 	alr-helper --report-step $@ get-lambda-policy $(FUNCTION_NAME) > $@ || { rm -f $@; exit 1; }; \
 	chmod 444 $@; \
 	alr-helper report-step $@ done ok
 
+$(CACHE_DIR)/lambda-s3-trigger.settings: SETTINGS = $(BUCKET_NAME) $(S3_EVENT) $(KEY_PREFIX)
+
 $(CACHE_DIR)/lambda-s3-trigger: \
+    $(CACHE_DIR)/lambda-s3-trigger.settings \
     $(CACHE_DIR)/lambda-s3-permission \
     $(CACHE_DIR)/lambda-configuration | $(CACHE_DIR)
 	$(NO_ECHO)alr-helper report-step $@ start; \

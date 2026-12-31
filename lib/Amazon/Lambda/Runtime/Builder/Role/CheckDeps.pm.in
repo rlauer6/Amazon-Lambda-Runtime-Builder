@@ -150,6 +150,7 @@ sub _check_iam_permissions {
         lambda:InvokeFunction
         lambda:CreateEventSourceMapping
         lambda:ListEventSourceMappings
+        lambda:UpdateEventSourceMapping
         lambda:GetPolicy
         lambda:AddPermission
         lambda:RemovePermission
@@ -161,7 +162,9 @@ sub _check_iam_permissions {
     SQS => [
       qw(
         sqs:ListQueues
-        sqs:CreateQueue)
+        sqs:CreateQueue
+        sqs:GetQueueAttributes
+        sqs:SetQueueAttributes)
     ],
     S3 => [
       qw(

@@ -168,6 +168,23 @@ $(CACHE_DIR)/tarball-validated: $(DIST_TARBALL) | $(CACHE_DIR)
 .PHONY: FORCE
 FORCE:
 
+########################################################################
+# The settings of a step. Set SETTINGS for step.settings to the variables
+# that the step uses, and make the step depend on step.settings. The file
+# is only replaced if a setting is different, and then the step runs again.
+#
+# The last settings are in step.settings.previous. There are none the
+# first time, or after "clean".
+########################################################################
+$(CACHE_DIR)/%.settings: FORCE | $(CACHE_DIR)
+	$(NO_ECHO)printf '%s\n' '$(subst ','\'',$(SETTINGS))' > $@.tmp; \
+	if cmp -s $@.tmp $@; then \
+	  rm -f $@.tmp; \
+	else \
+	  test ! -e $@ || mv -f $@ $@.previous; \
+	  mv -f $@.tmp $@; \
+	fi
+
 IMAGE_BASE = $(or $(strip $(PLATFORM_IMAGE)),perl-lambda-base:latest)
 
 $(CACHE_DIR)/image-inputs: FORCE | $(CACHE_DIR)
@@ -508,6 +525,7 @@ include $(FRAMEWORK_DIR)/platform.mk
 include $(FRAMEWORK_DIR)/streaming.mk
 
 CLEANFILES = \
+    $(wildcard $(CACHE_DIR)/*.settings $(CACHE_DIR)/*.settings.previous $(CACHE_DIR)/*.value) \
     $(CACHE_DIR)/tarball-validated \
     $(CACHE_DIR)/deploy \
     $(CACHE_DIR)/ecr-repo \

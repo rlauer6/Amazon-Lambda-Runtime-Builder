@@ -14,8 +14,11 @@
 
 TOPIC_NAME ?= lambda-runtime
 
-$(CACHE_DIR)/sns-topic: | $(CACHE_DIR) ## create SNS topic (CreateTopic is naturally idempotent)
+$(CACHE_DIR)/sns-topic.settings: SETTINGS = $(TOPIC_NAME)
+
+$(CACHE_DIR)/sns-topic: $(CACHE_DIR)/sns-topic.settings | $(CACHE_DIR) ## create SNS topic (CreateTopic is naturally idempotent)
 	$(NO_ECHO)alr-helper report-step $@ start; \
+	rm -f $@; \
 	topic_arn="$$(alr-helper --report-step $@ create-topic $(TOPIC_NAME) | dnk TopicArn)"; \
 	test -z "$$topic_arn" && { rm -f $@ && exit 1; }; \
 	echo "$$topic_arn" > $@ || { rm -f $@ && exit 1; }; \
@@ -36,7 +39,8 @@ $(CACHE_DIR)/lambda-sns-permission: $(CACHE_DIR)/lambda-function $(CACHE_DIR)/sn
 	        sns.amazonaws.com \
 	        $$topic_arn || { rm -f $@ && exit 1; }; \
 	fi; \
-	test -e $@ || echo "$(TOPIC_NAME)" > $@ || { rm -f $@ && exit 1; }; \
+	rm -f $@; \
+	echo "$(TOPIC_NAME)" > $@ || { rm -f $@ && exit 1; }; \
 	chmod 444 $@
 	alr-helper report-step $@ done ok
 

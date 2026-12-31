@@ -1382,6 +1382,7 @@ assumed by Lambda even though the role exists and appears correct.
 ### SQS / SNS / S3 / EventBridge / STS
 
     sqs:ListQueues                  sqs:CreateQueue
+    sqs:GetQueueAttributes          sqs:SetQueueAttributes
     sns:ListTopics                  sns:CreateTopic
     sns:Subscribe                   sns:GetTopicAttributes
     s3:CreateBucket                 s3:ListBuckets

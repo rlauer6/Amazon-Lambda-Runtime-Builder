@@ -19,7 +19,9 @@
 LOG_RETENTION ?= 1
 
 ########################################################################
-$(CACHE_DIR)/log-group: $(CACHE_DIR)/lambda-function | $(CACHE_DIR)
+$(CACHE_DIR)/log-group.settings: SETTINGS = $(LOG_RETENTION)
+
+$(CACHE_DIR)/log-group: $(CACHE_DIR)/lambda-function $(CACHE_DIR)/log-group.settings | $(CACHE_DIR)
 ########################################################################
 	$(NO_ECHO)alr-helper report-step $@ start; \
 	chmod -f 644 $@ 2>/dev/null || true; \

@@ -1,5 +1,35 @@
 Sun Dec 27 17:04:40 2026  Rob Lauer  <rclauer@gmail.com>
 
+	[1.8.0-23]:
+	* share/Makefile.mk
+	(%.settings): new, a step runs again if its settings change
+	(CLEANFILES): +settings
+	* share/eventbridge.mk
+	(lambda-eventbridge-rule): update a rule that exists
+	* share/sqs.mk: update a queue, its DLQ and the batch size
+	* share/alb.mk
+	(alb-listener-rule): find the rule by its target group, set its priority
+	(_lambda-alb-teardown): ask AWS for the rule and target group
+	* share/s3.mk, share/sns.mk, share/log-group.mk: settings
+	* GETTING-STARTED.md: IAM permissions
+
+	[code]:
+	* lib/Amazon/Lambda/Runtime/Builder/Role/SQS.pm.in
+	(cmd_sqs_set_queue_attributes, cmd_sqs_compare_queue_attributes): new
+	(cmd_sqs_set_queue_redrive_policy): return an exit status
+	* lib/Amazon/Lambda/Runtime/Builder/Role/ELBv2.pm.in
+	(cmd_elbv2_set_alb_rule_priority): new
+	(cmd_elbv2_get_alb_listener_rule): target-group
+	(cmd_elbv2_create_alb_listener_rule): do not send a priority to ModifyRule
+	* lib/Amazon/Lambda/Runtime/Builder/Role/CheckDeps.pm.in: permissions
+	* lib/Amazon/Lambda/Runtime/Builder/Helper.pm.in: new commands
+	* lib/Amazon/Lambda/Runtime/Builder.pm.in: pod
+
+	[tests]:
+	* t/trigger-settings.t: new
+	* t/docs.t, t/makefiles.t, t/sqs-trigger.t: likewise
+
+
 	[1.8.0-22]:
 	* share/Makefile.mk
 	- recipes run make with our makefile, not the one of the project
