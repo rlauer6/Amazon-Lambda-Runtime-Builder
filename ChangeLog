@@ -1,4 +1,31 @@
-Thu Dec 31 10:34:45 2026  Rob Lauer  <rclauer@gmail.com>
+Thu Dec 31 12:56:37 2026  Rob Lauer  <rclauer@gmail.com>
+
+	[1.8.0-30]:
+	* GETTING-STARTED.md: sharing a bucket, S3 permissions
+	* README.md: generated
+	* cpanfile, requires: Amazon::S3::Lite 1.5.0
+	* share/s3.mk
+	- +NOTIFICATION_ID
+	(lambda-s3-trigger, _lambda-s3-teardown): only our own notification
+	* share/sqs.mk
+	(lambda-s3-sqs-trigger, _lambda-sqs-teardown): likewise
+
+	[code]:
+	* lib/Amazon/Lambda/Runtime/Builder.pm.in: pod
+	(_our_notification): new
+	(_get_s3_sqs_deployment, _get_s3_direct_deployment): use it
+	* lib/Amazon/Lambda/Runtime/Builder/Helper.pm.in: pod
+	* lib/Amazon/Lambda/Runtime/Builder/Role/CheckDeps.pm.in
+	- S3 permission names
+	* lib/Amazon/Lambda/Runtime/Builder/Role/S3.pm.in
+	(cmd_s3_put_bucket_notification_configuration): keep the others
+	(cmd_s3_remove_bucket_notification_configuration): +id
+	(_notification_arn, _unnamed_notification): new
+	(_explain_notification_error): new
+	(_parse_notification_args): empty values, values with a comma
+
+	[tests]:
+	* t/bucket-notification.t: new
 
 	[1.8.0-29]:
 	* GETTING-STARTED.md: how to install, when to use RESOLVER

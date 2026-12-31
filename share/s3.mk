@@ -9,6 +9,9 @@ S3_EVENT    ?= s3:ObjectCreated:*
 
 CREATE_BUCKET ?= false
 
+# A bucket can have notifications for other functions. This one is ours.
+NOTIFICATION_ID = alrb-$(FUNCTION_NAME)
+
 $(CACHE_DIR)/s3-bucket.settings: SETTINGS = $(BUCKET_NAME)
 
 $(CACHE_DIR)/s3-bucket: $(CACHE_DIR)/s3-bucket.settings | $(CACHE_DIR)
@@ -46,7 +49,7 @@ $(CACHE_DIR)/lambda-s3-permission: \
 	chmod 444 $@; \
 	alr-helper report-step $@ done ok
 
-$(CACHE_DIR)/lambda-s3-trigger.settings: SETTINGS = $(BUCKET_NAME) $(S3_EVENT) $(KEY_PREFIX)
+$(CACHE_DIR)/lambda-s3-trigger.settings: SETTINGS = $(NOTIFICATION_ID) $(BUCKET_NAME) $(S3_EVENT) $(KEY_PREFIX)
 
 $(CACHE_DIR)/lambda-s3-trigger: \
     $(CACHE_DIR)/lambda-s3-trigger.settings \
@@ -54,11 +57,12 @@ $(CACHE_DIR)/lambda-s3-trigger: \
     $(CACHE_DIR)/lambda-configuration | $(CACHE_DIR)
 	$(NO_ECHO)alr-helper report-step $@ start; \
 	chmod -f 644 $@ || true; \
-	notification_args="$(BUCKET_NAME) lambda:$(FUNCTION_NAME) event:$(S3_EVENT)"; \
-	if [[ -n "$(KEY_PREFIX)" ]]; then \
-	  notification_args="$$notification_args name:prefix,value:$(KEY_PREFIX)"; \
-	fi; \
-	alr-helper --report-step $@ put-bucket-notification $$notification_args  || { rm -f $@; exit 1; }; \
+	alr-helper --report-step $@ put-bucket-notification \
+	    $(BUCKET_NAME) \
+	    id:$(NOTIFICATION_ID) \
+	    lambda:$(FUNCTION_NAME) \
+	    "event:$(S3_EVENT)" \
+	    "name:prefix,value:$(KEY_PREFIX)" || { rm -f $@; exit 1; }; \
 	alr-helper --report-step $@ get-bucket-notification $(BUCKET_NAME) > $@  || { rm -f $@; exit 1; }; \
 	chmod 444 $@; \
 	alr-helper report-step $@ done ok
@@ -71,7 +75,7 @@ lambda-s3-pipeline: \
 .PHONY: _lambda-s3-teardown
 _lambda-s3-teardown:
 	$(NO_ECHO)alr-helper report-step $@ start; \
-	alr-helper --report-step $@ remove-bucket-notification $(BUCKET_NAME) || true; \
+	alr-helper --report-step $@ remove-bucket-notification $(BUCKET_NAME) $(NOTIFICATION_ID) lambda:$(FUNCTION_NAME) || true; \
 	alr-helper --report-step $@ remove-permission $(FUNCTION_NAME) s3-trigger-$(BUCKET_NAME) || true; \
 	alr-helper --report-step $@ delete-function $(FUNCTION_NAME) || true; \
 	alr-helper --report-step $@ detach-all-policies $(ROLE_NAME) || true; \

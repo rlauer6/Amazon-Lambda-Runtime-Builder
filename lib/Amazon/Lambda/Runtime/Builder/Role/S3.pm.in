@@ -4,7 +4,7 @@ use strict;
 use warnings;
 
 use CLI::Simple::Constants qw(:booleans);
-use CLI::Simple::Utils qw(slurp_json);
+use CLI::Simple::Utils qw(choose slurp_json);
 use Data::Dumper;
 use English qw(-no_match_vars);
 use JSON;
@@ -106,48 +106,161 @@ sub cmd_s3_get_bucket_notification_configuration {
 }
 
 ########################################################################
+# Add or replace one notification and keep the bucket's others.
+########################################################################
 sub cmd_s3_put_bucket_notification_configuration {
 ########################################################################
   my ($self) = @_;
-
-  my $s3 = $self->_s3;
 
   my ( $bucket_name, @args ) = $self->get_args;
 
   my %options = $self->_parse_notification_args(@args);
 
-  die "usage: put-bucket-notification bucket-name sqs:name|lambda:name event:event name:name value:value\n"
-    if !$options{lambda} && !$options{sqs};
+  my ($type) = grep { $options{$_} } qw(lambda sqs);
 
-  my $type;
+  die "usage: put-bucket-notification bucket-name id:id sqs:name|lambda:name event:event name:name,value:value\n"
+    if !$bucket_name || !$options{id} || !$type;
 
-  if ( my $name = $options{lambda} ) {
-    my $lambda_function = $self->_lambda_get_function($name);
-    $options{lambda_arn} = $lambda_function->{Configuration}{FunctionArn};
-    $type = 'lambda';
+  my $rsp = eval {
+    my $arn
+      = $type eq 'lambda'
+      ? $self->_lambda_get_function( $options{lambda} )->{Configuration}->{FunctionArn}
+      : $self->_notification_arn( $type, $options{sqs} );
+
+    return $self->_s3->put_bucket_notification(
+      $bucket_name,
+      id         => $options{id},
+      type       => $type,
+      lambda_arn => $arn,
+      queue_arn  => $arn,
+      events     => $options{events},
+      filters    => $options{filters},
+      replaces   => [ $self->_unnamed_notification( $bucket_name, $arn ) ],
+    );
+  };
+
+  my $err = $EVAL_ERROR;
+
+  my $status = $self->_handle_response($rsp);
+
+  if ($err) {
+    print {*STDERR} $self->_explain_notification_error( $bucket_name, $options{id}, $err );
   }
-  else {
-    $options{queue_arn} = sprintf 'arn:aws:sqs:%s:%s:%s', $s3->region, $self->_sts_get_account, $options{sqs};
-    $type = 'sqs';
-  }
 
-  my $rsp = eval { $s3->put_bucket_notification_configuration( $bucket_name, %options, type => $type ); };
-
-  return $self->_handle_response($rsp);
+  return $status;
 }
 
+########################################################################
+# Remove one notification and keep the bucket's others, or remove all of
+# them if there is no id.
 ########################################################################
 sub cmd_s3_remove_bucket_notification_configuration {
 ########################################################################
   my ($self) = @_;
 
-  my $s3 = $self->_s3;
+  my ( $bucket_name, $id, $target ) = $self->get_args;
 
-  my ($bucket_name) = $self->get_args;
+  die "usage: remove-bucket-notification bucket-name [id [sqs:name|lambda:name]]\n"
+    if !$bucket_name || ( $target && $target !~ /\A(?:sqs|lambda):./xsm );
 
-  my $rv = $s3->remove_bucket_notification_configuration($bucket_name);
+  my $removed = eval {
+    return $self->_s3->remove_bucket_notification_configuration($bucket_name)
+      if !$id;
 
-  return $rv ? $SUCCESS : $FAILURE;
+    my @ids = $id;
+
+    if ($target) {
+      push @ids, $self->_unnamed_notification( $bucket_name, $self->_notification_arn( split /:/xsm, $target, 2 ) );
+    }
+
+    return scalar grep { $self->_s3->delete_bucket_notification( $bucket_name, $_ ) } @ids;
+  };
+
+  my $err = $EVAL_ERROR;
+
+  if ( !$err && !$removed ) {
+    return $self->cmd_report_step( $self->get_report_step, $self->command, 'not-found' )
+      if $self->get_report_step;
+
+    $err = "ERROR: $bucket_name has no notification with the id $id\n";
+  }
+
+  if ($err) {
+    print {*STDERR} $err;
+  }
+
+  return $self->_handle_return( $err ? $FAILURE : $SUCCESS, $err );
+}
+
+########################################################################
+sub _notification_arn {
+########################################################################
+  my ( $self, $type, $name ) = @_;
+
+  return sprintf 'arn:aws:%s:%s:%s:%s', $type, $self->get_region, $self->_sts_get_account,
+    $type eq 'lambda' ? "function:$name" : $name;
+}
+
+########################################################################
+# Every notification used to have the same id. Returns it if the
+# bucket still has one like that and it is ours.
+########################################################################
+sub _unnamed_notification {
+########################################################################
+  my ( $self, $bucket_name, $arn ) = @_;
+
+  my ($notification)
+    = grep { $_->{id} eq 'notification-1' } @{ $self->_s3->get_bucket_notification_configuration($bucket_name) };
+
+  return
+    if !$notification;
+
+  return ( grep { $_ && $_ eq $arn } @{$notification}{qw(lambda_arn queue_arn)} ) ? $notification->{id} : ();
+}
+
+########################################################################
+# AWS doesn't say which of the bucket's notifications is the problem.
+########################################################################
+sub _explain_notification_error {
+########################################################################
+  my ( $self, $bucket_name, $id, $err ) = @_;
+
+  my $reason = choose {
+    return
+      "Two notifications can't have the same event if their prefixes overlap.\nUse another trigger.prefix or remove the other one."
+      if $err =~ /overlap/ixsm;
+
+    return "AWS checks the targets of all of the bucket's notifications.\nRemove any that belong to something you deleted."
+      if $err =~ /unable\sto\svalidate/ixsm;
+
+    return;
+  };
+
+  return q{}
+    if !$reason;
+
+  my $notifications = eval { return $self->_s3->get_bucket_notification_configuration($bucket_name); };
+
+  my @others = grep { $_->{id} ne $id } @{ $notifications // [] };
+
+  return "\n$reason\n"
+    if !@others;
+
+  my $text = "\n$reason\n\nOther notifications of $bucket_name:\n";
+
+  foreach my $other (@others) {
+    my ($target) = grep { defined && length } @{$other}{qw(lambda_arn queue_arn topic_arn)};
+
+    $text .= sprintf "\n  %s\n    event:  %s\n", $other->{id}, join q{, }, @{ $other->{events} };
+
+    foreach my $filter ( @{ $other->{filters} } ) {
+      $text .= sprintf "    %-7s %s\n", lc( $filter->{name} ) . q{:}, $filter->{value};
+    }
+
+    $text .= sprintf "    target: %s\n", $target // q{-};
+  }
+
+  return "$text\nTo remove one: alr-helper remove-bucket-notification $bucket_name ID\n\n";
 }
 
 ########################################################################
@@ -303,6 +416,8 @@ sub cmd_s3_delete_lifecycle_rule {
 
 ########################################################################
 # event:{event} name:{name},value:{value} ...
+#
+# An empty value is the same as no filter.
 sub _parse_notification_args {
 ########################################################################
   my ( $self, @args ) = @_;
@@ -320,11 +435,14 @@ sub _parse_notification_args {
       push @{ $options{events} }, $body;
     }
     elsif ( $type eq 'name' || $type eq 'value' ) {
-      my ($name)  = $token =~ /name:([^,]+)/xsm;
-      my ($value) = $token =~ /value:([^,]+)/xsm;
+      my ( $name, $value ) = $token =~ /\Aname:([^,]+),value:(.*)\z/xsm;
+
+      if ( !defined $name ) {
+        ( $value, $name ) = $token =~ /\Avalue:(.*),name:([^,]+)\z/xsm;
+      }
 
       die "ERROR: must be name/value pair\n"
-        if !defined $name || !length $name || !defined $value || !length $value;
+        if !defined $name;
 
       $options{filters}{$name} = $value;
     }

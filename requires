@@ -1,6 +1,6 @@
 +Amazon::API 2.8.0
 +Amazon::Lambda::Runtime 2.3.0
-+Amazon::S3::Lite 1.4.0
++Amazon::S3::Lite 1.5.0
 Amazon::API::CloudFront 1.43.90
 Amazon::API::CloudWatchLogs 1.43.90
 Amazon::API::ECR 1.43.90

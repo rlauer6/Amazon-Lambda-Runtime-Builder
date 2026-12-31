@@ -1242,9 +1242,15 @@ nothing if there are none.
 
 [read] List buckets, or check for one by name.
 
-=item B<put-bucket-notification> I<bucket-name> [I<key:value> ...]
+=item B<put-bucket-notification> I<bucket-name> C<id:>I<id> C<lambda:>I<function>|C<sqs:>I<queue> C<event:>I<event> [C<name:prefix,value:>I<prefix>]
 
-[write] Configure a bucket's event notifications (to a Lambda or an SQS queue).
+[write] Send a bucket's events to a Lambda function or an SQS queue. This
+adds a notification, or replaces the one with the same id. The bucket's
+other notifications are kept.
+
+AWS doesn't accept two notifications for the same event if their prefixes
+overlap. It also refuses the change if the target of any of the bucket's
+notifications no longer exists. Either way the command lists the others.
 
 =item B<put-lifecycle-rule> I<bucket-name> I<rule-id> C<days:>I<number> C<prefix:>[I<prefix>]
 
@@ -1260,9 +1266,10 @@ and tags, put the rule in a file:
 The file contains one rule in the format that AWS documents for
 C<aws s3api put-bucket-lifecycle-configuration>. It must have an C<ID>.
 
-=item B<remove-bucket-notification> I<bucket-name>
+=item B<remove-bucket-notification> I<bucket-name> [I<id>]
 
-[write] Clear a bucket's notification configuration.
+[write] Remove one of a bucket's notifications. Without an id it removes
+B<all> of them. C<get-bucket-notification> shows the ids.
 
 =item B<set-bucket-ses-policy> I<bucket-name> I<rule-name> [I<prefix>]
 

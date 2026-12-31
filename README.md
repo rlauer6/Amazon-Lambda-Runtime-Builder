@@ -113,7 +113,7 @@ Seven trigger types are supported - `sqs`, `s3-sqs`, `s3-direct`,
 You need Perl 5.16 or later, a C compiler, `make`, Docker, and the
 development libraries for OpenSSL, expat and libzip. On Debian or Ubuntu:
 
-    sudo apt-get install -y build-essential cpanminus libssl-dev libexpat1-dev libzip-dev
+    sudo apt-get install -y build-essential cpanminus curl libssl-dev libexpat1-dev libzip-dev
 
     sudo cpanm --mirror-only \
       --mirror https://cpan.openbedrock.net/orepan2 \
@@ -1313,7 +1313,7 @@ teardown. `lambda-pipeline` dispatches to the right one based on
 
     Configures S3 bucket notifications to invoke the Lambda on `S3_EVENT`
     events (used by `s3-direct`; `s3-sqs` routes S3 notifications to the
-    queue instead).
+    queue instead). The bucket's other notifications are kept.
 
 - `lambda-sns-trigger`
 
@@ -1443,8 +1443,8 @@ assumed by Lambda even though the role exists and appears correct.
     sqs:GetQueueAttributes          sqs:SetQueueAttributes
     sns:ListTopics                  sns:CreateTopic
     sns:Subscribe                   sns:GetTopicAttributes
-    s3:CreateBucket                 s3:ListBuckets
-    s3:PutBucketNotificationConfiguration
+    s3:CreateBucket                 s3:ListAllMyBuckets
+    s3:GetBucketNotification        s3:PutBucketNotification
     events:DescribeRule             events:PutRule
     events:PutTargets               events:RemoveTargets
     events:DeleteRule               events:EnableRule

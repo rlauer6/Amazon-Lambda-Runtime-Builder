@@ -36,7 +36,7 @@ $(CACHE_DIR)/sqs-queue $(CACHE_DIR)/sqs-queue.settings: SETTINGS = $(QUEUE_NAME)
 $(CACHE_DIR)/sqs-queue-policy.settings: SETTINGS = $(QUEUE_NAME) $(BUCKET_NAME)
 $(CACHE_DIR)/lambda-concurrency.settings: SETTINGS = $(CONCURRENCY)
 $(CACHE_DIR)/lambda-sqs-trigger.settings: SETTINGS = $(QUEUE_NAME) $(BATCH_SIZE)
-$(CACHE_DIR)/lambda-s3-sqs-trigger.settings: SETTINGS = $(BUCKET_NAME) $(QUEUE_NAME) $(S3_EVENT) $(KEY_PREFIX)
+$(CACHE_DIR)/lambda-s3-sqs-trigger.settings: SETTINGS = $(NOTIFICATION_ID) $(BUCKET_NAME) $(QUEUE_NAME) $(S3_EVENT) $(KEY_PREFIX)
 
 $(CACHE_DIR)/sqs-queue-redrive: $(CACHE_DIR)/sqs-queue-redrive.settings $(CACHE_DIR)/sqs-queue $(CACHE_DIR)/sqs-dlq | $(CACHE_DIR) ## ensure redrive policy is set on queue
 	$(NO_ECHO)alr-helper report-step $@ start; \
@@ -162,9 +162,10 @@ $(CACHE_DIR)/lambda-s3-sqs-trigger: \
 	alr-helper report-step $@ start; \
 	alr-helper --report-step $@ put-bucket-notification \
 	    $(BUCKET_NAME) \
+	    id:$(NOTIFICATION_ID) \
 	    sqs:$(QUEUE_NAME) \
-	    event:$(S3_EVENT) \
-	    name:prefix,value:$(KEY_PREFIX) || { rm -f $@ && exit 1; }; \
+	    "event:$(S3_EVENT)" \
+	    "name:prefix,value:$(KEY_PREFIX)" || { rm -f $@ && exit 1; }; \
 	alr-helper get-bucket-notification $(BUCKET_NAME) > $@ || { rm -f $@ && exit 1; }; \
 	chmod 444 $@; \
 	alr-helper report-step $@ done ok
@@ -227,7 +228,7 @@ lambda-sqs-teardown: _lambda-sqs-teardown clean ## deprovision SQS stack (and S3
 _lambda-sqs-teardown:
 	$(NO_ECHO)alr-helper report-step $@ start;
 ifneq ($(TRIGGER_TYPE),sqs)
-	$(NO_ECHO)alr-helper --report-step $@ remove-bucket-notification $(BUCKET_NAME) || true
+	$(NO_ECHO)alr-helper --report-step $@ remove-bucket-notification $(BUCKET_NAME) $(NOTIFICATION_ID) sqs:$(QUEUE_NAME) || true
 endif
 	$(NO_ECHO)uuid="$$(alr-helper --report-step $@ list-eventsource-mappings $(FUNCTION_NAME) queue:$(QUEUE_NAME) | dnk 'EventSourceMappings[0].UUID')"; \
 	if [[ -n "$$uuid" ]]; then \

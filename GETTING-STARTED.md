@@ -928,12 +928,20 @@ trigger:
   event: 's3:ObjectCreated:*'    # default
 ```
 
-The pipeline creates the bucket if it doesn't already exist, grants S3
-permission to invoke the function, and configures the bucket
-notification to call the function directly on matching
-events. Teardown removes the notification and the invoke permission
-and deletes the function, role, and repository — but leaves the bucket
-and its contents.
+The pipeline grants S3 permission to invoke the function and adds a
+notification to the bucket that calls the function directly on matching
+events. The bucket must exist, unless you build with
+`CREATE_BUCKET=true`. Teardown removes the notification and the invoke
+permission and deletes the function, role, and repository — but leaves
+the bucket and its contents.
+
+**Sharing a bucket (`s3-direct`, `s3-sqs` and `ses-s3`).** A build or a
+teardown changes only the function's own notification, which is named
+`alrb-` and the function's name. Notifications that you or another
+project added are kept. AWS doesn't accept two for the same event if
+their prefixes overlap, so give each function its own `prefix`. No
+prefix means every file, and overlaps with all of them. If AWS refuses
+yours, the build stops and lists the others.
 
 **`ses-s3` — the mail handler.** The replacement for a `procmail` rule or
 a script that polls a mailbox. SES receives the mail, saves each message
@@ -1048,7 +1056,7 @@ trigger:
 
 The pipeline creates the queue and its dead-letter queue, sets the
 redrive policy from `receive_count`, grants S3 permission to send to
-the queue, points the bucket notification at the queue, and creates
+the queue, adds a bucket notification for the queue, and creates
 the event-source mapping that drives the function — pinned to your
 reserved concurrency (the default of 1 gives you strictly serial
 processing, which is what makes this a safe replacement for a
@@ -2106,7 +2114,8 @@ Simulated against your *deploying* identity via
 - **SQS:** `ListQueues`, `CreateQueue`, `GetQueueAttributes`,
   `SetQueueAttributes` — **SNS:** `ListTopics`,
   `CreateTopic`, `Subscribe`, `GetTopicAttributes` — **S3:**
-  `CreateBucket`, `ListBuckets`, `PutBucketNotificationConfiguration`
+  `CreateBucket`, `ListAllMyBuckets`, `GetBucketNotification`,
+  `PutBucketNotification`
 - **EventBridge:** `DescribeRule`, `PutRule`, `PutTargets`,
   `RemoveTargets`, `DeleteRule`, `EnableRule`, `DisableRule` —
   **STS:** `GetCallerIdentity`
