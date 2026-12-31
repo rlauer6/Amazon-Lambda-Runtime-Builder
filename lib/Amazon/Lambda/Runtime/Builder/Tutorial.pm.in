@@ -27,7 +27,7 @@ step produces something you can see: a file on disk, a green check, a
 line in the logs.
 
 For what each knob does, follow the links into
-L<Amazon::Lambda::Runtime::Builder>; this document stays on the happy
+L<Amazon::Lambda::Runtime::Builder|https://github.com/rlauer6/Amazon-Lambda-Runtime-Builder>; this document stays on the happy
 path.
 
 =head2 Before you start
@@ -40,8 +40,8 @@ credentials that C<alr-builder> can find. Install C<alr-builder> with:
     --mirror https://cpan.metacpan.org \
     Amazon::Lambda::Runtime::Builder
 
-You need both mirrors, because the classes that call AWS are not on CPAN. See
-L<Amazon::Lambda::Runtime::Builder/Installation>.
+You need both mirrors, because C<alr-builder> and the classes that call AWS
+are not on CPAN. See L<Installation|https://github.com/rlauer6/Amazon-Lambda-Runtime-Builder#installation>.
 
 You do not need to provision the Lambda's AWS resources in advance - not even the S3 bucket used in this
 tutorial; the build will create what it needs.
@@ -283,7 +283,7 @@ Save C<lambda.yml>.  Nothing has been created in AWS yet; this file describes
 what the builder will create in the next steps.
 
 For the complete configuration reference and the options supported by each
-trigger type, see L<Amazon::Lambda::Runtime::Builder>.
+trigger type, see L<Amazon::Lambda::Runtime::Builder|https://github.com/rlauer6/Amazon-Lambda-Runtime-Builder>.
 
 =head2 Step 5 - Preflight
 
@@ -388,8 +388,8 @@ yourself.
 =head2 Where to go next
 
 You've built the simplest useful shape: one function, one bucket, direct
-invocation. Each of these is a link into L<Amazon::Lambda::Runtime::Builder>
-for when your needs grow:
+invocation. When your needs grow, you can find these in the documentation of
+L<Amazon::Lambda::Runtime::Builder|https://github.com/rlauer6/Amazon-Lambda-Runtime-Builder>:
 
 =over 4
 
@@ -418,7 +418,7 @@ document. See "The policies files" in the Builder documentation.
 
 =head1 SEE ALSO
 
-L<Amazon::Lambda::Runtime::Builder>, L<CPAN::Maker::Bootstrapper>,
+L<Amazon::Lambda::Runtime::Builder|https://github.com/rlauer6/Amazon-Lambda-Runtime-Builder>, L<CPAN::Maker::Bootstrapper>,
 L<Amazon::Credentials>, L<Amazon::S3::Lite>,
 L<Log::Log4perl::Appender::CloudWatch>
 

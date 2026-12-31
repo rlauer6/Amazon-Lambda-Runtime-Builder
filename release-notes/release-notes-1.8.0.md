@@ -1,9 +1,8 @@
 # Release Notes - Amazon-Lambda-Runtime-Builder 1.8.0
 
-This is the first release on CPAN. It adds support for receiving mail,
-functions in a VPC and direct SQS triggers, and fixes many problems with
-builds and teardowns. It includes everything from 1.7.0, which was never
-announced.
+This release adds support for receiving mail, functions in a VPC and direct
+SQS triggers, and fixes many problems with builds and teardowns. It includes
+everything from 1.7.0, which was never announced.
 
 If you have projects that were made with an earlier version, read
 [Upgrading](#upgrading) first.
@@ -14,8 +13,7 @@ If you have projects that were made with an earlier version, read
 - `Amazon::Lambda::Runtime` 2.3.0 or later
 - Docker
 
-The `Amazon::API::*` classes for the AWS services are not on CPAN, so install
-with both mirrors:
+To install it:
 
 ```
 cpanm --mirror-only \
@@ -23,6 +21,13 @@ cpanm --mirror-only \
   --mirror https://cpan.metacpan.org \
   Amazon::Lambda::Runtime::Builder
 ```
+
+You need both mirrors. The first one has
+`Amazon::Lambda::Runtime::Builder` itself and the `Amazon::API::*` classes
+that call AWS. The classes are generated from the AWS definitions and are not
+on CPAN ([see why](https://metacpan.org/pod/Amazon::API#Why-aren%27t-all-AWS-services-included-in-the-distribution-or-available-on-CPAN%3F)).
+Everything else comes from CPAN. You can [verify the signatures](https://cpan.openbedrock.net/signature/index.html)
+of the classes before you install them.
 
 ## Changes that can affect your projects
 

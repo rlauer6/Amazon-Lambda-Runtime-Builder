@@ -229,11 +229,12 @@ sudo cpanm --mirror-only \
   Amazon::Lambda::Runtime::Builder
 ```
 
-You need both mirrors. The classes that call AWS, such as
-`Amazon::API::Lambda`, are not on CPAN. They come from the first mirror
-and everything else comes from CPAN. To verify the classes before you
-install them, see [Signatures &
-Provenance](https://cpan.openbedrock.net/signature/index.html).
+You need both mirrors. The first one has
+`Amazon::Lambda::Runtime::Builder` itself and the `Amazon::API::*` classes
+that call AWS. The classes are generated from the AWS definitions and are not
+on CPAN ([see why](https://metacpan.org/pod/Amazon::API#Why-aren%27t-all-AWS-services-included-in-the-distribution-or-available-on-CPAN%3F)).
+Everything else comes from CPAN. You can [verify the signatures](https://cpan.openbedrock.net/signature/index.html)
+of the classes before you install them.
 
 This is only for the framework itself. The images that you build use
 public CPAN unless you say otherwise (Section 10.2).

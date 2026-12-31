@@ -12,7 +12,7 @@ step produces something you can see: a file on disk, a green check, a
 line in the logs.
 
 For what each knob does, follow the links into
-[Amazon::Lambda::Runtime::Builder](https://metacpan.org/pod/Amazon%3A%3ALambda%3A%3ARuntime%3A%3ABuilder); this document stays on the happy
+[Amazon::Lambda::Runtime::Builder](https://github.com/rlauer6/Amazon-Lambda-Runtime-Builder); this document stays on the happy
 path.
 
 ## Before you start
@@ -25,8 +25,8 @@ credentials that `alr-builder` can find. Install `alr-builder` with:
       --mirror https://cpan.metacpan.org \
       Amazon::Lambda::Runtime::Builder
 
-You need both mirrors, because the classes that call AWS are not on CPAN. See
-["Installation" in Amazon::Lambda::Runtime::Builder](https://metacpan.org/pod/Amazon%3A%3ALambda%3A%3ARuntime%3A%3ABuilder#Installation).
+You need both mirrors, because `alr-builder` and the classes that call AWS
+are not on CPAN. See [Installation](https://github.com/rlauer6/Amazon-Lambda-Runtime-Builder#installation).
 
 You do not need to provision the Lambda's AWS resources in advance - not even the S3 bucket used in this
 tutorial; the build will create what it needs.
@@ -258,7 +258,7 @@ Save `lambda.yml`.  Nothing has been created in AWS yet; this file describes
 what the builder will create in the next steps.
 
 For the complete configuration reference and the options supported by each
-trigger type, see [Amazon::Lambda::Runtime::Builder](https://metacpan.org/pod/Amazon%3A%3ALambda%3A%3ARuntime%3A%3ABuilder).
+trigger type, see [Amazon::Lambda::Runtime::Builder](https://github.com/rlauer6/Amazon-Lambda-Runtime-Builder).
 
 ## Step 5 - Preflight
 
@@ -363,8 +363,8 @@ yourself.
 ## Where to go next
 
 You've built the simplest useful shape: one function, one bucket, direct
-invocation. Each of these is a link into [Amazon::Lambda::Runtime::Builder](https://metacpan.org/pod/Amazon%3A%3ALambda%3A%3ARuntime%3A%3ABuilder)
-for when your needs grow:
+invocation. When your needs grow, you can find these in the documentation of
+[Amazon::Lambda::Runtime::Builder](https://github.com/rlauer6/Amazon-Lambda-Runtime-Builder):
 
 - **Bursts, retries, or a dead-letter queue** - switch the trigger to
 `s3-sqs`, which puts a queue between S3 and your function.
@@ -383,6 +383,6 @@ document. See "The policies files" in the Builder documentation.
 
 # SEE ALSO
 
-[Amazon::Lambda::Runtime::Builder](https://metacpan.org/pod/Amazon%3A%3ALambda%3A%3ARuntime%3A%3ABuilder), [CPAN::Maker::Bootstrapper](https://metacpan.org/pod/CPAN%3A%3AMaker%3A%3ABootstrapper),
+[Amazon::Lambda::Runtime::Builder](https://github.com/rlauer6/Amazon-Lambda-Runtime-Builder), [CPAN::Maker::Bootstrapper](https://metacpan.org/pod/CPAN%3A%3AMaker%3A%3ABootstrapper),
 [Amazon::Credentials](https://metacpan.org/pod/Amazon%3A%3ACredentials), [Amazon::S3::Lite](https://metacpan.org/pod/Amazon%3A%3AS3%3A%3ALite),
 [Log::Log4perl::Appender::CloudWatch](https://metacpan.org/pod/Log%3A%3ALog4perl%3A%3AAppender%3A%3ACloudWatch)

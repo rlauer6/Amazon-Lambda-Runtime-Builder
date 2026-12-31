@@ -1,4 +1,15 @@
-Thu Dec 31 16:00:25 2026  Rob Lauer  <rclauer@gmail.com>
+Thu Dec 31 18:46:10 2026  Rob Lauer  <rclauer@gmail.com>
+
+	[1.8.0-37]:
+	* GETTING-STARTED.md: why you need both mirrors
+	* README.md, TUTORIAL.md: generated
+	* release-notes/release-notes-1.8.0.md
+	- not on CPAN, why you need both mirrors
+
+	[code]:
+	* lib/Amazon/Lambda/Runtime/Builder.pm.in: pod
+	- why you need both mirrors, links
+	* lib/Amazon/Lambda/Runtime/Builder/Tutorial.pm.in: pod, likewise
 
 	[1.8.0-36]:
 

@@ -120,11 +120,14 @@ development libraries for OpenSSL, expat and libzip. On Debian or Ubuntu:
       --mirror https://cpan.metacpan.org \
       Amazon::Lambda::Runtime::Builder
 
-You need both mirrors. The classes that call AWS, such as
-`Amazon::API::Lambda`, are not on CPAN. They come from the first mirror and
-everything else comes from CPAN. To verify the classes before you install
-them, see
-[Signatures & Provenance](https://cpan.openbedrock.net/signature/index.html).
+You need both mirrors. The first one has
+`Amazon::Lambda::Runtime::Builder` itself and the `Amazon::API::*` classes
+that call AWS. The classes are generated from the AWS definitions and are not
+on CPAN
+([see why](https://metacpan.org/pod/Amazon::API#Why-aren%27t-all-AWS-services-included-in-the-distribution-or-available-on-CPAN%3F)).
+Everything else comes from CPAN. You can
+[verify the signatures](https://cpan.openbedrock.net/signature/index.html)
+of the classes before you install them.
 
 This is only for `Amazon::Lambda::Runtime::Builder` itself. The images that
 you build use public CPAN. If your handler uses one of the `Amazon::API::*`
@@ -171,7 +174,7 @@ A second CLI - `alr-helper` - wraps the AWS API calls the
 Makefiles invoke (ECR, IAM, Lambda, SQS, SNS, S3, EventBridge, ELBv2,
 CloudWatch Logs, STS, SES, Route 53). The makefiles use it, and you can use
 it to look at one resource, or for something that a build leaves up to you,
-such as DNS records. See [Amazon::Lambda::Runtime::Builder::Helper](https://metacpan.org/pod/Amazon%3A%3ALambda%3A%3ARuntime%3A%3ABuilder%3A%3AHelper).
+such as DNS records. See `perldoc Amazon::Lambda::Runtime::Builder::Helper`.
 
 Use `alr-builder build` and `alr-builder teardown` for the full
 build/deploy and teardown lifecycle; they run the `make` pipeline and add
@@ -546,7 +549,7 @@ delete the rule. If you have never set it, the builder does not look at the
 bucket's lifecycle rules.
 
 For anything else, such as storage classes or old versions, see
-`put-lifecycle-rule` in [Amazon::Lambda::Runtime::Builder::Helper](https://metacpan.org/pod/Amazon%3A%3ALambda%3A%3ARuntime%3A%3ABuilder%3A%3AHelper).
+`put-lifecycle-rule` in `perldoc Amazon::Lambda::Runtime::Builder::Helper`.
 
 Teardown keeps the rule with the bucket, so that files left behind are
 still deleted. To remove it:
@@ -854,7 +857,7 @@ tarball must have:
     - a `META.json` that lists the modules that your code needs. With
     `Dist::Zilla`, use its `MetaJSON` plugin.
 
-    [Amazon::Lambda::Runtime::Builder::Tutorial](https://metacpan.org/pod/Amazon%3A%3ALambda%3A%3ARuntime%3A%3ABuilder%3A%3ATutorial) shows how to make one with
+    The [tutorial](https://github.com/rlauer6/Amazon-Lambda-Runtime-Builder/blob/main/TUTORIAL.md) shows how to make one with
     [ExtUtils::MakeMaker](https://metacpan.org/pod/ExtUtils%3A%3AMakeMaker), which comes with Perl, and with
     [CPAN::Maker::Bootstrapper](https://metacpan.org/pod/CPAN%3A%3AMaker%3A%3ABootstrapper), which we recommend for a project that you will
     keep.
