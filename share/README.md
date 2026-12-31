@@ -56,8 +56,13 @@ Lambda. Depending on your application this may include:
 
 1. Install the builder.
    ```
-   cpanm Amazon::Lambda::Runtime::Builder
+   cpanm --mirror-only \
+     --mirror https://cpan.openbedrock.net/orepan2 \
+     --mirror https://cpan.metacpan.org \
+     Amazon::Lambda::Runtime::Builder
    ```
+   You need both mirrors, because the `Amazon::API::*` classes that call
+   AWS are not on CPAN.
 2. Scaffold a new build project.
    ```
    mkdir -p ~/My-App/builder

@@ -1229,6 +1229,30 @@ C<ses-s3>, C<eventbridge>, C<sns>, and C<alb> - selected with a single
 C<TRIGGER_TYPE> value and provisioned by a single command,
 C<alr-builder build>. See L</CONFIGURATION> and L</WORKFLOW>.
 
+=head2 Installation
+
+You need Perl 5.16 or later, a C compiler, C<make>, Docker, and the
+development libraries for OpenSSL, expat and libzip. On Debian or Ubuntu:
+
+  sudo apt-get install -y build-essential cpanminus curl libssl-dev libexpat1-dev libzip-dev
+
+  sudo cpanm --mirror-only \
+    --mirror https://cpan.openbedrock.net/orepan2 \
+    --mirror https://cpan.metacpan.org \
+    Amazon::Lambda::Runtime::Builder
+
+You need both mirrors. The classes that call AWS, such as
+C<Amazon::API::Lambda>, are not on CPAN. They come from the first mirror and
+everything else comes from CPAN. To verify the classes before you install
+them, see
+L<Signatures & Provenance|https://cpan.openbedrock.net/signature/index.html>.
+
+This is only for C<Amazon::Lambda::Runtime::Builder> itself. The images that
+you build use public CPAN. If your handler uses one of the C<Amazon::API::*>
+classes, set C<RESOLVER> in F<config.mk>:
+
+  RESOLVER = 02packages,https://cpan.openbedrock.net/orepan2
+
 =head2 Commands
 
 You can abbreviate a command to a unique prefix, such as C<build> for

@@ -170,6 +170,42 @@ subtest 'make' => sub {
 };
 
 ########################################################################
+subtest 'how to install it' => sub {
+########################################################################
+  my $builder = $INC{'Amazon/Lambda/Runtime/Builder.pm'};
+
+  my @files = ( $builder, $builder =~ s/[.]pm\z//xsmr . '/Tutorial.pm', grep {-f} glob "$share/*" );
+
+  if ( -e "$share/../GETTING-STARTED.md" ) {
+    push @files, "$share/../GETTING-STARTED.md";
+  }
+
+  my $found = 0;
+
+  # some of what we need is not on CPAN
+  foreach my $file (@files) {
+    my $text = read_file($file) =~ s/\\\n\s*/ /xsmgr;
+
+    foreach my $command ( $text
+      =~ /\b(cpan(?:m|)[ ][^\n]*?Amazon::Lambda::Runtime::Builder|cpm[ ]install[^\n]*?Amazon::Lambda::Runtime::Builder)/xsmg ) {
+      next
+        if $command =~ /`/xsm;  # a sentence
+
+      like(
+        $command,
+        qr{--mirror\shttps://cpan[.]openbedrock[.]net/orepan2\s+--mirror\shttps://cpan[.]metacpan[.]org\s}xsm,
+        $file =~ s{.*/}{}xsmr
+      );
+      ++$found;
+    }
+  }
+
+  cmp_ok( $found, '>=', 5, 'found the commands' );
+
+  done_testing;
+};
+
+########################################################################
 subtest 'alr-builder runs the targets' => sub {
 ########################################################################
   my %targets = map { $_ => 1 } map { read_file($_) =~ /^([[:lower:]][\w-]*):/xsmg } glob "$share/*.mk";

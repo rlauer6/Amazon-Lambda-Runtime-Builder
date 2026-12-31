@@ -55,7 +55,7 @@ extra-files:
       - share/lambda-sqs.yaml.tmpl
   - cpanfile.darkpan
   - cpanm.darkpan
-min-perl-version: '5.010'
+min-perl-version: '5.016'
 path:
   exe-files: bin
   pm-module: lib

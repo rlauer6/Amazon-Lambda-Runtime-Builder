@@ -3,6 +3,7 @@
 * [NAME](#name)
 * [SYNOPSIS](#synopsis)
 * [DESCRIPTION](#description)
+  * [Installation](#installation)
   * [Commands](#commands)
   * [Other tools](#other-tools)
 * [COMMANDS](#commands)
@@ -106,6 +107,30 @@ Seven trigger types are supported - `sqs`, `s3-sqs`, `s3-direct`,
 `ses-s3`, `eventbridge`, `sns`, and `alb` - selected with a single
 `TRIGGER_TYPE` value and provisioned by a single command,
 `alr-builder build`. See ["CONFIGURATION"](#configuration) and ["WORKFLOW"](#workflow).
+
+## Installation
+
+You need Perl 5.16 or later, a C compiler, `make`, Docker, and the
+development libraries for OpenSSL, expat and libzip. On Debian or Ubuntu:
+
+    sudo apt-get install -y build-essential cpanminus libssl-dev libexpat1-dev libzip-dev
+
+    sudo cpanm --mirror-only \
+      --mirror https://cpan.openbedrock.net/orepan2 \
+      --mirror https://cpan.metacpan.org \
+      Amazon::Lambda::Runtime::Builder
+
+You need both mirrors. The classes that call AWS, such as
+`Amazon::API::Lambda`, are not on CPAN. They come from the first mirror and
+everything else comes from CPAN. To verify the classes before you install
+them, see
+[Signatures & Provenance](https://cpan.openbedrock.net/signature/index.html).
+
+This is only for `Amazon::Lambda::Runtime::Builder` itself. The images that
+you build use public CPAN. If your handler uses one of the `Amazon::API::*`
+classes, set `RESOLVER` in `config.mk`:
+
+    RESOLVER = 02packages,https://cpan.openbedrock.net/orepan2
 
 ## Commands
 

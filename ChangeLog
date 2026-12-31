@@ -1,5 +1,20 @@
 Thu Dec 31 10:34:45 2026  Rob Lauer  <rclauer@gmail.com>
 
+	[1.8.0-29]:
+	* GETTING-STARTED.md: how to install, when to use RESOLVER
+	* README.md, TUTORIAL.md: generated
+	* buildspec.yml: min-perl-version 5.016
+	* share/Makefile.builder: how to install, in the error message
+	* share/builder.stub: likewise
+	* share/README.md: likewise
+
+	[code]:
+	* lib/Amazon/Lambda/Runtime/Builder.pm.in: pod, +Installation
+	* lib/Amazon/Lambda/Runtime/Builder/Tutorial.pm.in: likewise
+
+	[tests]:
+	* t/docs.t: check the commands that install it
+
 	[1.8.0-28]:
 	* GETTING-STARTED.md: where the base image comes from
 	* README.md: generated

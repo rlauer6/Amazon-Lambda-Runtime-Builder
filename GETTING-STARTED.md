@@ -177,10 +177,13 @@ ALRB orchestrates other tools rather than replacing them, so a short
 list of things needs to be in place before your first build. None of
 it is exotic; most of it you likely already have.
 
-**A local Perl and CPAN client.** You need a Perl toolchain and a CPAN
-client to install the framework itself - `cpanm`, `cpm`, or whatever you
-already use.
+**A local Perl and CPAN client.** You need Perl 5.16 or later, a C
+compiler, the development libraries for OpenSSL, expat and libzip, and a
+CPAN client to install the framework itself. On Debian or Ubuntu:
 
+```
+sudo apt-get install -y build-essential cpanminus curl libssl-dev libexpat1-dev libzip-dev
+```
 
 **Docker.** The handler is a container image, so a working Docker (a
 running daemon and a `docker` you can invoke) is non-negotiable. ALRB
@@ -220,11 +223,22 @@ WSL, being a real Linux environment, should work.
 **Install the framework:**
 
 ```
-cpm install -g Amazon::Lambda::Runtime::Builder
+sudo cpanm --mirror-only \
+  --mirror https://cpan.openbedrock.net/orepan2 \
+  --mirror https://cpan.metacpan.org \
+  Amazon::Lambda::Runtime::Builder
 ```
 
-(or `cpanm Amazon::Lambda::Runtime::Builder` — either works). This
-gives you the two CLIs the guide uses, `alr-builder` and `alr-helper`,
+You need both mirrors. The classes that call AWS, such as
+`Amazon::API::Lambda`, are not on CPAN. They come from the first mirror
+and everything else comes from CPAN. To verify the classes before you
+install them, see [Signatures &
+Provenance](https://cpan.openbedrock.net/signature/index.html).
+
+This is only for the framework itself. The images that you build use
+public CPAN unless you say otherwise (Section 10.2).
+
+The framework gives you the two CLIs the guide uses, `alr-builder` and `alr-helper`,
 and the shared build machinery they read at deploy time.
 
 ALRB can confirm your credentials actually carry the permissions to
@@ -1434,6 +1448,13 @@ adds modules, but it doesn't pin the versions of the ones that come from
 CPAN. To pin one, put it in your DarkPAN, or require an exact version of
 it (`== 1.23`) in your distribution.
 
+If your handler uses one of the `Amazon::API::*` classes, such as
+`Amazon::API::SQS`, this is what you need, because they are not on CPAN:
+
+```
+RESOLVER = 02packages,https://cpan.openbedrock.net/orepan2
+```
+
 Set it once in `config.mk` (Section 7) and every build — handler,
 reinstall layer, and all — uses your DarkPAN. This is also the seam
 that connects ALRB to the rest of the ecosystem: the same
@@ -1522,8 +1543,10 @@ exactly what the scaffolded S3 example relies on.
 You install such a client the same way you install anything else:
 declare it as a prerequisite of your distribution, and it flows
 through `META.json` into the image (10.1). Nothing about it is special
-to ALRB — that's the point. It's an ordinary CPAN dependency, kept as
-small as the work demands.
+to ALRB — that's the point. The classes for each service, such as
+`Amazon::API::DynamoDB`, are not on CPAN, so set `RESOLVER` as shown in
+Section 10.2. `Amazon::S3::Lite` and `Amazon::Credentials` are, so the S3
+example doesn't need it.
 
 ## 11. IAM and permissions
 

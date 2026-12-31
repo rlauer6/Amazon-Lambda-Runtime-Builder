@@ -3,7 +3,7 @@
 FRAMEWORK_DIR := $(shell perl -MFile::ShareDir=dist_dir -e 'print dist_dir("Amazon-Lambda-Runtime-Builder")' 2>/dev/null)
 
 ifeq ($(FRAMEWORK_DIR),)
-  $(error Amazon::Lambda::Runtime::Builder is not installed - run: cpanm Amazon::Lambda::Runtime::Builder)
+  $(error Amazon::Lambda::Runtime::Builder is not installed - run: cpanm --mirror-only --mirror https://cpan.openbedrock.net/orepan2 --mirror https://cpan.metacpan.org Amazon::Lambda::Runtime::Builder)
 endif
 
 include $(FRAMEWORK_DIR)/Makefile.mk

@@ -17,9 +17,18 @@ path.
 
 ## Before you start
 
-You need Perl 5.10 or later, GNU `make`, Docker running locally, and AWS
-credentials that `alr-builder` can find. You do not need to provision the
-Lambda's AWS resources in advance - not even the S3 bucket used in this
+You need Perl 5.16 or later, GNU `make`, Docker running locally, and AWS
+credentials that `alr-builder` can find. Install `alr-builder` with:
+
+    sudo cpanm --mirror-only \
+      --mirror https://cpan.openbedrock.net/orepan2 \
+      --mirror https://cpan.metacpan.org \
+      Amazon::Lambda::Runtime::Builder
+
+You need both mirrors, because the classes that call AWS are not on CPAN. See
+["Installation" in Amazon::Lambda::Runtime::Builder](https://metacpan.org/pod/Amazon%3A%3ALambda%3A%3ARuntime%3A%3ABuilder#Installation).
+
+You do not need to provision the Lambda's AWS resources in advance - not even the S3 bucket used in this
 tutorial; the build will create what it needs.
 
 When in doubt, run `alr-builder check` at any point. It checks the required
